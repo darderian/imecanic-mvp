@@ -23,6 +23,14 @@ imecanic-mvp-v6/
     └── app.js          # Controlador de estado, delegação de eventos e timers (60s/30s)
 ```
 
+## Como Publicar Gratuitamente no GitHub Pages (Recomendado para a Banca)
+
+> **Não use Google Sites (`iframe`)**: o sandbox do Google Sites restringe GPS, IndexedDB e comunicação entre abas. O GitHub Pages fornece HTTPS nativo gratuito e compatibilidade total em celulares e notebooks.
+
+1. Crie um repositório público no GitHub (ex.: `imecanic-mvp`).
+2. Extraia este ZIP e envie **todo o conteúdo** da pasta `imecanic-mvp-v6/` (mantendo `index.html` na raiz do repositório e as pastas `css/` e `js/`).
+3. Acesse **Settings → Pages → Build and deployment → Source: Deploy from a branch (`main` / `/root`)**.
+4. Em ~1 minuto, o link `https://<seu-usuario>.github.io/imecanic-mvp/` estará ativo em qualquer dispositivo.
 
 ## Decisões Técnicas Consolidadas na v6.0
 
