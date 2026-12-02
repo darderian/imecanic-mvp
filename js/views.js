@@ -1,4 +1,4 @@
-/* IMecanic v6.0 — Renderizadores de Interface (Mobile-First, Multi-Perfil, Demo 50/50 & Modais) */
+/* IMecanic v6.1 — Renderizadores de Interface (Mobile-First, Multi-Perfil, Demo 50/50 & Modais) */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -34,7 +34,7 @@
               <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-black text-sm shrink-0 shadow">IM</div>
               <div class="leading-tight truncate">
                 <div class="font-bold text-white text-sm sm:text-base flex items-center gap-1.5">
-                  IMecanic <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">v6.0</span>
+                  IMecanic <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">v6.1</span>
                 </div>
                 <div class="hidden sm:block text-[11px] text-slate-400 truncate">Preço fechado • Rotas VRP • Socorro 60s</div>
               </div>
@@ -50,6 +50,10 @@
 
           <!-- Ações & Gestão/Banca -->
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button type="button" data-action="toggle-presenter" class="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+              ctx.presenterOpen ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm' : 'bg-slate-800 text-emerald-300 border-emerald-500/40 hover:bg-slate-700'
+            }">🎬 Display 60s</button>
+
             <button type="button" data-action="set-view" data-id="demo" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
               ctx.view === 'demo' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
             }">⚡ Demo 50/50</button>
@@ -113,7 +117,7 @@
         const totalCents = ctx.cart.reduce((s, it) => s + it.price_cents, 0);
         const shopsCount = new Set(ctx.cart.map((it) => it.provider_id)).size;
         quickCartBar = `
-          <div class="fixed left-3 right-3 bottom-[68px] md:bottom-5 md:left-auto md:right-6 md:max-w-md z-30">
+          <div class="fixed left-3 right-3 ${ctx.presenterOpen ? (ctx.presenterMinimized ? 'bottom-[124px] md:bottom-[76px]' : 'bottom-[205px] md:bottom-[175px]') : 'bottom-[68px] md:bottom-5'} md:left-auto md:right-6 md:max-w-md z-30">
             <div class="bg-slate-900 text-white rounded-2xl shadow-xl border border-slate-700 px-4 py-2.5 flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-xs text-slate-300 truncate">${cartCount} serviço(s) • ${shopsCount} oficina(s) ${shopsCount > 1 ? '• VRP disponível' : ''}</div>
@@ -168,7 +172,7 @@
                 ${navItem('set-view', 'demo', '⚡', 'Modo Demo Split-Screen (50/50)', 'Motorista e Prestador ao vivo na mesma tela', ctx.view === 'demo')}
                 ${navItem('set-view', 'admin', '🛡️', 'Painel Admin & Moderação', 'Métricas GMV, CRUD de Usuários e Oficinas', ctx.view === 'admin')}
                 ${navItem('set-view', 'infra', '🗄️', 'Infra / BD & Testes (CT01–CT15)', 'Diagnóstico de ambiente, SQL/JSON e regressão', ctx.view === 'infra')}
-                ${navItem('open-demo-guide', '', '🎬', 'Roteiro Interativo da Demo (60s)', 'Checklist cronometrado para a banca', false)}
+                ${navItem('open-demo-guide', '', '🎬', 'Modo Display • Roteiro 60s', 'Teleprompter flutuante com cronômetro ao vivo', ctx.presenterOpen)}
                 ${navItem('open-auth', '', '👤', 'Login / Novo Cadastro (LGPD)', 'Fluxo T01/T02 com consentimento explícito', false)}
               </div>
             </div>
@@ -1158,7 +1162,7 @@
               <div class="text-sm text-slate-200">Em desktop exibe 50%/50% lado a lado; em celular alterna com alertas em tempo real.</div>
             </div>
             <div class="flex gap-2">
-              <button type="button" data-action="open-demo-guide" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold">🎬 Roteiro 60s</button>
+              <button type="button" data-action="open-demo-guide" class="px-3 py-1.5 rounded-lg ${ctx.presenterOpen ? 'bg-emerald-400 text-slate-950' : 'bg-amber-500 text-slate-950'} text-xs font-bold">${ctx.presenterOpen ? '🎬 Display 60s Ativo' : '🎬 Modo Display 60s'}</button>
               <button type="button" data-action="reset-demo" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold">↻ Reset</button>
             </div>
           </div>
@@ -1532,8 +1536,8 @@
         const inCartIds = new Set(ctx.cart.map((c) => c.package_id));
 
         return `
-          <div class="im-modal-backdrop" data-action="close-modal">
-            <div class="im-modal-panel max-w-lg" onclick="event.stopPropagation()">
+          <div class="im-modal-backdrop" data-action="close-modal-backdrop">
+            <div class="im-modal-panel max-w-lg">
               <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div>
                   <div class="font-bold text-base">${U.escapeHtml(prov.name)}</div>
@@ -1568,8 +1572,8 @@
       if (ctx.modal.type === 'auth') {
         const customers = IM.DB.state.profiles.filter((p) => p.role === 'cliente');
         return `
-          <div class="im-modal-backdrop" data-action="close-modal">
-            <div class="im-modal-panel max-w-md" onclick="event.stopPropagation()">
+          <div class="im-modal-backdrop" data-action="close-modal-backdrop">
+            <div class="im-modal-panel max-w-md">
               <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div class="font-bold text-base">👤 Conta, Login & Cadastro (T01/T02)</div>
                 <button type="button" data-action="close-modal" class="touch-target px-2 text-slate-300 hover:text-white">✕</button>
@@ -1606,8 +1610,8 @@
 
       if (ctx.modal.type === 'review') {
         return `
-          <div class="im-modal-backdrop" data-action="close-modal">
-            <div class="im-modal-panel max-w-md" onclick="event.stopPropagation()">
+          <div class="im-modal-backdrop" data-action="close-modal-backdrop">
+            <div class="im-modal-panel max-w-md">
               <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div class="font-bold text-base">★ Avaliar Serviço Concluído</div>
                 <button type="button" data-action="close-modal" class="touch-target px-2 text-slate-300 hover:text-white">✕</button>
@@ -1634,8 +1638,8 @@
       if (ctx.modal.type === 'user') {
         const u = ctx.modal.userId ? findProfile(ctx.modal.userId) : null;
         return `
-          <div class="im-modal-backdrop" data-action="close-modal">
-            <div class="im-modal-panel max-w-md" onclick="event.stopPropagation()">
+          <div class="im-modal-backdrop" data-action="close-modal-backdrop">
+            <div class="im-modal-panel max-w-md">
               <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div class="font-bold text-base">${u ? 'Editar Usuário' : 'Novo Usuário'}</div>
                 <button type="button" data-action="close-modal" class="touch-target px-2 text-slate-300 hover:text-white">✕</button>
@@ -1656,36 +1660,121 @@
           </div>`;
       }
 
-      if (ctx.modal.type === 'demo-guide') {
-        const steps = [
-          { t: '0–15s', title: 'Busca com Preço Fechado + Modo Banca', desc: 'Mostre Revisão Básica na Tijuca, clique em "Modo Banca" para revelar a fórmula do ranking e carregue os pontos reais do OpenStreetMap.', act: 'demo-step-1' },
-          { t: '15–30s', title: 'Combo Multiparada (Roteirizador VRP)', desc: 'Dispare o Combo 3 Oficinas (Penha → Tijuca → Méier), mostre a economia de km no VRP e trace a rota numerada no mapa.', act: 'simulate-vrp-combo' },
-          { t: '30–50s', title: 'Tempo Real (Demo 50/50) & Socorro +25%', desc: 'No painel 50/50, confirme uma reserva em tempo real e dispare um Socorro com aceite atômico em 60s e teto garantido de +25%.', act: 'demo-step-3' },
-          { t: '50–60s', title: 'Engenharia, Cadastro Assistido & CT01–CT15', desc: 'Abra Infra / BD e execute a suíte CT01–CT15 ao vivo provando integridade, RLS e rollback atômico.', act: 'demo-step-4' }
-        ];
+      return '';
+    },
+
+    // =========================================================================
+    // 10. MODO DISPLAY — ROTEIRO 60s (PRESENTER HUD / TELEPROMPTER NÃO-BLOQUEANTE)
+    // =========================================================================
+    renderPresenterHud(ctx) {
+      if (!ctx.presenterOpen) return '';
+      const steps = C.DEMO_STEPS || [];
+      const curIdx = Math.max(0, Math.min(steps.length - 1, ctx.presenterStep || 0));
+      const cur = steps[curIdx];
+      if (!cur) return '';
+
+      const sec = Math.max(0, Number(ctx.presenterTimerSec) || 0);
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+      const ss = String(sec % 60).padStart(2, '0');
+      const pct = Math.min(100, Math.round((sec / 60) * 100));
+      const barColor = sec >= 55 ? 'bg-rose-500' : (sec >= 40 ? 'bg-amber-400' : 'bg-emerald-400');
+      const clockColor = sec >= 55 ? 'text-rose-400' : (sec >= 40 ? 'text-amber-300' : 'text-emerald-300');
+      const visited = new Set(ctx.presenterVisited || []);
+
+      // Em desktop (>= lg), se o carrinho lateral estiver aberto à direita, desloca o HUD para a esquerda
+      const rightOffsetCls = ctx.cartOpen ? 'right-2 sm:right-4 lg:right-[472px]' : 'right-2 sm:right-4';
+      const bottomPosCls = (ctx.view === 'driver' || ctx.view === 'workshop' || ctx.view === 'mechanic')
+        ? 'bottom-[64px] md:bottom-3'
+        : 'bottom-3';
+
+      if (ctx.presenterMinimized) {
         return `
-          <div class="im-modal-backdrop" data-action="close-modal">
-            <div class="im-modal-panel max-w-lg" onclick="event.stopPropagation()">
-              <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
-                <div class="font-bold text-base">🎬 Roteiro Cronometrado da Demo (60s)</div>
-                <button type="button" data-action="close-modal" class="touch-target px-2 text-slate-300 hover:text-white">✕</button>
+          <div class="im-presenter-hud fixed left-2 sm:left-4 ${rightOffsetCls} ${bottomPosCls} max-w-4xl mx-auto">
+            <div class="bg-slate-900/95 backdrop-blur-md text-white rounded-2xl border border-slate-700 shadow-2xl px-3.5 py-2 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">${U.escapeHtml(cur.timeRange)}</span>
+                <span class="font-bold text-xs truncate">${curIdx + 1}/4 • ${U.escapeHtml(cur.shortTitle)}</span>
+                <span class="font-mono text-xs font-extrabold ${clockColor} shrink-0" data-presenter-clock>${mm}:${ss}/01:00</span>
               </div>
-              <div class="im-modal-body p-4 space-y-2.5">
-                ${steps.map((s) => `
-                  <div class="p-3.5 rounded-xl border border-slate-200 flex items-start justify-between gap-3">
-                    <div>
-                      <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black">${s.t}</span>
-                      <div class="font-bold text-sm text-slate-900 mt-1">${s.title}</div>
-                      <div class="text-xs text-slate-500 mt-0.5">${s.desc}</div>
-                    </div>
-                    <button type="button" data-action="${s.act}" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold shrink-0">Ir →</button>
-                  </div>`).join('')}
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-action="presenter-timer-toggle" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold" title="Iniciar/Pausar">${ctx.presenterRunning ? '⏸' : '▶'}</button>
+                <button type="button" data-action="presenter-prev" ${curIdx === 0 ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold">◀</button>
+                <button type="button" data-action="presenter-next" ${curIdx === steps.length - 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-xs font-bold">▶</button>
+                <button type="button" data-action="toggle-presenter-min" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold" title="Expandir">▴</button>
+                <button type="button" data-action="close-presenter" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-600 text-xs font-bold" title="Fechar">✕</button>
               </div>
             </div>
           </div>`;
       }
 
-      return '';
+      return `
+        <section class="im-presenter-hud fixed left-2 sm:left-4 ${rightOffsetCls} ${bottomPosCls} max-w-5xl mx-auto" aria-label="Modo Display Roteiro 60 segundos">
+          <div class="bg-slate-900/95 backdrop-blur-md text-white rounded-2xl border border-slate-700/90 shadow-2xl overflow-hidden">
+            <!-- Barra de progresso de 60s -->
+            <div class="h-1.5 bg-slate-800 w-full overflow-hidden">
+              <div class="${barColor} h-full transition-all duration-300" data-presenter-bar style="width:${pct}%"></div>
+            </div>
+
+            <div class="p-3 sm:p-3.5 space-y-2.5">
+              <!-- Linha 1: Título Display + Pills dos 4 Passos + Cronômetro -->
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase shrink-0">🎬 Display 60s</span>
+                  ${steps.map((st, i) => {
+                    const isCur = i === curIdx;
+                    const isDone = visited.has(i) && !isCur;
+                    return `
+                      <button type="button" data-action="presenter-goto" data-idx="${i}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap border transition ${
+                        isCur
+                          ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
+                          : (isDone ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60 hover:bg-emerald-900/70' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700')
+                      }">
+                        ${isDone ? '✓ ' : ''}${i + 1}. ${U.escapeHtml(st.shortTitle)} <span class="hidden md:inline opacity-75">(${U.escapeHtml(st.timeRange)})</span>
+                      </button>`;
+                  }).join('')}
+                </div>
+
+                <!-- Controles Cronômetro & Janela -->
+                <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+                  <span class="font-mono text-xs sm:text-sm font-black px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 ${clockColor}" data-presenter-clock>${mm}:${ss} / 01:00</span>
+                  <button type="button" data-action="presenter-timer-toggle" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                    ctx.presenterRunning ? 'bg-amber-500 text-slate-950' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                  }">${ctx.presenterRunning ? '⏸ Pausar' : '▶ Iniciar'}</button>
+                  <button type="button" data-action="presenter-timer-reset" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold" title="Zerar cronômetro">↻</button>
+                  <button type="button" data-action="toggle-presenter-min" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold" title="Minimizar barra">▾</button>
+                  <button type="button" data-action="close-presenter" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-200 text-xs font-bold" title="Fechar Modo Display">✕</button>
+                </div>
+              </div>
+
+              <!-- Linha 2: Teleprompter (Fala + Navegação Anterior/Próximo) -->
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-800">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold">${U.escapeHtml(cur.timeRange)}</span>
+                    <strong class="text-xs sm:text-sm text-white truncate">${U.escapeHtml(cur.title)}</strong>
+                  </div>
+                  <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">${U.escapeHtml(cur.cue)}</p>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-action="presenter-prev" ${curIdx === 0 ? 'disabled' : ''} class="touch-target px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 text-xs font-bold">
+                    ◀ Anterior
+                  </button>
+                  <button type="button" data-action="presenter-goto" data-idx="${curIdx}" class="touch-target px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs font-bold" title="Reaplicar tela deste passo">
+                    ⚡ Abrir Tela
+                  </button>
+                  ${curIdx < steps.length - 1 ? `
+                    <button type="button" data-action="presenter-next" class="touch-target px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shadow-sm">
+                      Próximo (${curIdx + 2}/4) ▶
+                    </button>` : `
+                    <button type="button" data-action="reset-demo" class="touch-target px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm">
+                      ↻ Resetar p/ Banca
+                    </button>`}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>`;
     }
   };
 

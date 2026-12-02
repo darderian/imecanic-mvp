@@ -1,4 +1,4 @@
-/* IMecanic v6.0 — Application Controller, Event Delegation, Timers & Bootstrap */
+/* IMecanic v6.1 — Application Controller, Event Delegation, Timers & Bootstrap */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -49,7 +49,14 @@
       menuOpen: false,
       modal: null,
       testResults: [],
-      supaPingMsg: ''
+      supaPingMsg: '',
+
+      presenterOpen: false,
+      presenterMinimized: false,
+      presenterStep: 0,
+      presenterVisited: [0],
+      presenterTimerSec: 0,
+      presenterRunning: false
     },
 
     async init() {
@@ -120,6 +127,27 @@
           );
           if (expiredAny) await IM.API.tickDispatch();
         }
+
+        // Cronômetro ao vivo do Modo Display 60s (atualização leve no DOM sem re-render)
+        if (this.ctx.presenterOpen && this.ctx.presenterRunning) {
+          this.ctx.presenterTimerSec += 1;
+          const sec = this.ctx.presenterTimerSec;
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = String(sec % 60).padStart(2, '0');
+          const pct = Math.min(100, Math.round((sec / 60) * 100));
+          const clockNodes = document.querySelectorAll('[data-presenter-clock]');
+          clockNodes.forEach((n) => {
+            n.textContent = this.ctx.presenterMinimized ? `${mm}:${ss}/01:00` : `${mm}:${ss} / 01:00`;
+            n.classList.remove('text-emerald-300', 'text-amber-300', 'text-rose-400');
+            n.classList.add(sec >= 55 ? 'text-rose-400' : (sec >= 40 ? 'text-amber-300' : 'text-emerald-300'));
+          });
+          const barNodes = document.querySelectorAll('[data-presenter-bar]');
+          barNodes.forEach((b) => {
+            b.style.width = pct + '%';
+            b.classList.remove('bg-emerald-400', 'bg-amber-400', 'bg-rose-500');
+            b.classList.add(sec >= 55 ? 'bg-rose-500' : (sec >= 40 ? 'bg-amber-400' : 'bg-emerald-400'));
+          });
+        }
       }, 1000);
 
       // Heartbeat de presença dos mecânicos online a cada 30s
@@ -136,12 +164,18 @@
       const mainEl = document.getElementById('app-main');
       const bottomEl = document.getElementById('app-bottom-nav');
       const quickEl = document.getElementById('app-quick-cart');
+      const presenterEl = document.getElementById('app-presenter-root');
       const drawerEl = document.getElementById('app-drawer-root');
       const modalEl = document.getElementById('app-modal-root');
 
       if (headerEl) headerEl.innerHTML = chrome.headerHtml;
       if (bottomEl) bottomEl.innerHTML = chrome.bottomNavHtml;
       if (quickEl) quickEl.innerHTML = chrome.quickCartBar;
+
+      if (mainEl) {
+        mainEl.classList.toggle('has-presenter-hud', ctx.presenterOpen && !ctx.presenterMinimized);
+        mainEl.classList.toggle('has-presenter-hud-min', ctx.presenterOpen && ctx.presenterMinimized);
+      }
 
       let mainHtml = '';
       if (ctx.view === 'driver') mainHtml = IM.Views.renderDriver(ctx);
@@ -152,6 +186,9 @@
       else if (ctx.view === 'infra') mainHtml = IM.Views.renderInfra(ctx);
       if (mainEl) mainEl.innerHTML = mainHtml;
 
+      if (presenterEl) {
+        presenterEl.innerHTML = IM.Views.renderPresenterHud(ctx);
+      }
       if (drawerEl) {
         drawerEl.innerHTML = (ctx.menuOpen ? IM.Views.renderMenuDrawer(ctx) : '') + (ctx.cartOpen ? IM.Views.renderCartDrawer(ctx) : '');
       }
@@ -370,6 +407,41 @@
       this.render();
     },
 
+    async _runPresenterStep(stepIdx) {
+      const steps = C.DEMO_STEPS || [];
+      const clamped = Math.max(0, Math.min(steps.length - 1, Number(stepIdx) || 0));
+      this.ctx.presenterOpen = true;
+      this.ctx.presenterStep = clamped;
+      if (!this.ctx.presenterVisited.includes(clamped)) {
+        this.ctx.presenterVisited.push(clamped);
+      }
+      this.ctx.modal = null;
+      this.ctx.menuOpen = false;
+
+      if (clamped === 0) {
+        this.ctx.cartOpen = false;
+        this.ctx.view = 'driver';
+        this.ctx.driverTab = 'search';
+        this.ctx.mobileSearchMode = 'list';
+        this.ctx.bancaFormulaMode = true;
+        this.render();
+      } else if (clamped === 1) {
+        this.ctx.view = 'driver';
+        this.ctx.driverTab = 'search';
+        this._simulateVRPCombo();
+      } else if (clamped === 2) {
+        this.ctx.cartOpen = false;
+        this.ctx.view = 'demo';
+        this.ctx.demoMobileTab = 'driver';
+        this.render();
+      } else if (clamped === 3) {
+        this.ctx.cartOpen = false;
+        this.ctx.view = 'infra';
+        this.ctx.testResults = await IM.Tests.runAll();
+        this.render();
+      }
+    },
+
     _downloadJSON(filename, objOrStr) {
       const content = typeof objOrStr === 'string' ? objOrStr : JSON.stringify(objOrStr, null, 2);
       const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
@@ -456,9 +528,46 @@
               this.render();
               break;
             case 'open-demo-guide':
+            case 'toggle-presenter':
               this.ctx.menuOpen = false;
-              this.ctx.modal = { type: 'demo-guide' };
+              this.ctx.modal = null;
+              this.ctx.presenterOpen = !this.ctx.presenterOpen;
+              if (this.ctx.presenterOpen) {
+                this.ctx.presenterMinimized = false;
+                U.toast('Modo Display 60s ativado! Use os botões na barra inferior ou Alt+←/→.', 'info');
+              } else {
+                this.ctx.presenterRunning = false;
+              }
               this.render();
+              break;
+            case 'close-presenter':
+              this.ctx.presenterOpen = false;
+              this.ctx.presenterRunning = false;
+              this.render();
+              break;
+            case 'toggle-presenter-min':
+              this.ctx.presenterMinimized = !this.ctx.presenterMinimized;
+              this.render();
+              break;
+            case 'presenter-timer-toggle':
+              this.ctx.presenterRunning = !this.ctx.presenterRunning;
+              this.render();
+              break;
+            case 'presenter-timer-reset':
+              this.ctx.presenterRunning = false;
+              this.ctx.presenterTimerSec = 0;
+              this.render();
+              break;
+            case 'presenter-goto': {
+              const stepIdx = parseInt(target.getAttribute('data-idx'), 10);
+              await this._runPresenterStep(stepIdx);
+              break;
+            }
+            case 'presenter-prev':
+              await this._runPresenterStep(this.ctx.presenterStep - 1);
+              break;
+            case 'presenter-next':
+              await this._runPresenterStep(this.ctx.presenterStep + 1);
               break;
             case 'open-catalog':
               this.ctx.modal = { type: 'catalog', providerId: id };
@@ -470,6 +579,11 @@
               break;
             case 'open-user-modal':
               this.ctx.modal = { type: 'user', userId: id || null };
+              this.render();
+              break;
+            case 'close-modal-backdrop':
+              if (ev.target !== target) return;
+              this.ctx.modal = null;
               this.render();
               break;
             case 'close-modal':
@@ -814,12 +928,13 @@
               this._downloadJSON('imecanic_v6_backup.json', IM.DB.exportJSON());
               U.toast('Backup completo do banco exportado em JSON.', 'success');
               break;
-            case 'run-tests':
+            case 'run-tests': {
               this.ctx.testResults = await IM.Tests.runAll();
               const okCount = this.ctx.testResults.filter((r) => r.passed).length;
               U.toast(`Suíte executada: ${okCount}/${this.ctx.testResults.length} testes aprovados!`, okCount === this.ctx.testResults.length ? 'success' : 'error');
               this.render();
               break;
+            }
             case 'reset-demo':
               await IM.DB.resetDemo();
               this.ctx.cart = [];
@@ -829,26 +944,22 @@
               this.ctx.activeVrpStops = null;
               this.ctx.menuOpen = false;
               this.ctx.modal = null;
+              this.ctx.presenterTimerSec = 0;
+              this.ctx.presenterRunning = false;
               U.toast('Demo zerada com sucesso! 5 mecânicos móveis online.', 'success');
               this.render();
               break;
             case 'demo-step-1':
-              this.ctx.modal = null;
-              this.ctx.view = 'driver';
-              this.ctx.driverTab = 'search';
-              this.ctx.bancaFormulaMode = true;
-              this.render();
+              await this._runPresenterStep(0);
+              break;
+            case 'demo-step-2':
+              await this._runPresenterStep(1);
               break;
             case 'demo-step-3':
-              this.ctx.modal = null;
-              this.ctx.view = 'demo';
-              this.render();
+              await this._runPresenterStep(2);
               break;
             case 'demo-step-4':
-              this.ctx.modal = null;
-              this.ctx.view = 'infra';
-              this.ctx.testResults = await IM.Tests.runAll();
-              this.render();
+              await this._runPresenterStep(3);
               break;
             default:
               break;
@@ -1036,13 +1147,28 @@
         }
       });
 
-      // Tecla ESC fecha modais e gavetas
-      document.addEventListener('keydown', (ev) => {
+      // Tecla ESC fecha modais/gavetas; Alt+←/→/Space controla o Modo Display 60s
+      document.addEventListener('keydown', async (ev) => {
         if (ev.key === 'Escape' && (this.ctx.modal || this.ctx.cartOpen || this.ctx.menuOpen)) {
           this.ctx.modal = null;
           this.ctx.cartOpen = false;
           this.ctx.menuOpen = false;
           this.render();
+          return;
+        }
+        const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
+        if (this.ctx.presenterOpen && ev.altKey && !['input', 'textarea', 'select'].includes(tag)) {
+          if (ev.key === 'ArrowRight') {
+            ev.preventDefault();
+            await this._runPresenterStep(this.ctx.presenterStep + 1);
+          } else if (ev.key === 'ArrowLeft') {
+            ev.preventDefault();
+            await this._runPresenterStep(this.ctx.presenterStep - 1);
+          } else if (ev.code === 'Space') {
+            ev.preventDefault();
+            this.ctx.presenterRunning = !this.ctx.presenterRunning;
+            this.render();
+          }
         }
       });
     }

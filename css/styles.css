@@ -1,4 +1,4 @@
-/* IMecanic v6.0 — Release Candidate Multi-Dispositivo */
+/* IMecanic v6.1 — Release Candidate Multi-Dispositivo */
 :root {
   --brand-dark: #0f172a;
   --brand-primary: #2563eb;
@@ -159,3 +159,23 @@ body {
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Presenter HUD (Modo Display Roteiro 60s — Não-Bloqueante) */
+.has-presenter-hud {
+  padding-bottom: calc(210px + var(--safe-bottom)) !important;
+}
+.has-presenter-hud-min {
+  padding-bottom: calc(130px + var(--safe-bottom)) !important;
+}
+@media (min-width: 768px) {
+  .has-presenter-hud {
+    padding-bottom: 185px !important;
+  }
+  .has-presenter-hud-min {
+    padding-bottom: 84px !important;
+  }
+}
+.im-presenter-hud {
+  z-index: 45;
+  transition: right 0.2s ease, transform 0.2s ease;
+}

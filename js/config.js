@@ -4,7 +4,7 @@
   const IM = (global.IM = global.IM || {});
 
   IM.Config = {
-    APP_VERSION: '6.0',
+    APP_VERSION: '6.1',
     SCHEMA_VERSION: 6,
     DB_NAME: 'imecanic_v6_db',
     LS_KEY: 'imecanic_v6_fallback_state',
@@ -48,6 +48,37 @@
       label: 'Praça Saens Peña — Tijuca, RJ',
       source: 'Base Local RJ'
     },
+
+    DEMO_STEPS: [
+      {
+        idx: 0,
+        timeRange: '0–15s',
+        shortTitle: 'Busca & Ranking',
+        title: 'Busca com Preço Fechado + Fórmula & OSM',
+        cue: 'Mostre Revisão Básica na Tijuca com preço fechado por categoria, aponte as barras de score (35% preço, 30% distância, 25% nota, 10% slot) e clique em "Carregar oficinas reais (OpenStreetMap)" para provar expansão sem scraping.'
+      },
+      {
+        idx: 1,
+        timeRange: '15–30s',
+        shortTitle: 'Roteirizador VRP',
+        title: 'Combo Multiparada Otimizado (VRP/VRPTW)',
+        cue: 'O combo carrega Penha → Tijuca → Méier fora de ordem. Mostre a economia de km gerada pelo algoritmo exato O(N!), clique em "Ver Rota no Mapa" para exibir os pinos 1→2→3 ou em "Agendar Toda a Rota" (com rollback atômico).'
+      },
+      {
+        idx: 2,
+        timeRange: '30–50s',
+        shortTitle: 'Tempo Real 50/50',
+        title: 'Painel 50/50 + Socorro 60s (Teto +25%)',
+        cue: 'No Lado A, clique em "Agendar" e confirme imediatamente no Lado B (Oficina). Depois dispare o Socorro: destaque o teto garantido (+25%) e faça o aceite atômico de 60s pelo mecânico mais próximo.'
+      },
+      {
+        idx: 3,
+        timeRange: '50–60s',
+        shortTitle: 'Testes CT01–CT15',
+        title: 'Engenharia, LGPD & Regressão Automatizada',
+        cue: 'Feche mostrando os 15/15 testes aprovados em sandbox isolado (concorrência de slot, aceite atômico, teto +25%, RLS, fallback offline e rollback do VRP) + conformidade LGPD.'
+      }
+    ],
 
     VEHICLE_CATEGORIES: [
       { id: 'hatch', label: 'Hatch' },

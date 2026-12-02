@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="IMecanic — Plataforma sob demanda de serviços automotivos com preço fechado, roteirizador VRP e socorro mecânico em 60s." />
-  <title>IMecanic v6.0 — Serviços Automotivos &amp; Socorro 24h</title>
+  <title>IMecanic v6.1 — Serviços Automotivos &amp; Socorro 24h</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
@@ -25,6 +25,9 @@
   <!-- Barra Flutuante Rápida do Carrinho (<= 4 toques) -->
   <div id="app-quick-cart"></div>
 
+  <!-- Modo Display Roteiro 60s (Presenter HUD Não-Bloqueante) -->
+  <div id="app-presenter-root"></div>
+
   <!-- Barra de Navegação Inferior (Mobile < 768px) -->
   <nav id="app-bottom-nav" aria-label="Navegação Mobile"></nav>
 
@@ -40,7 +43,7 @@
   <!-- Leaflet JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 
-  <!-- Módulos IMecanic v6.0 (Ordem Estrita de Dependência) -->
+  <!-- Módulos IMecanic v6.1 (Ordem Estrita de Dependência) -->
   <script src="js/config.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/db.js"></script>
