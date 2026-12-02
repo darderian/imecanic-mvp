@@ -1,4 +1,4 @@
-/* IMecanic v6.0 — MapController: Leaflet com ResizeObserver, Rotas OSRM/VRP e Camada OSM */
+/* IMecanic v7.0 — MapController: Leaflet com ResizeObserver, Rotas OSRM/VRP e Camada OSM */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -133,7 +133,7 @@
         const m = L.marker([s.lat, s.lng], { icon: makeIcon('im-marker-osm', '⚙') }).addTo(osmGrp);
         const pop = `
           <div style="min-width:195px">
-            <div style="font-size:10px;font-weight:700;color:#475569;text-transform:uppercase">OpenStreetMap • Não parceira</div>
+            <div style="font-size:10px;font-weight:700;color:#475569;text-transform:uppercase">${U.escapeHtml(s.source || "OpenStreetMap")} • Não parceira</div>
             <div style="font-weight:700;font-size:13px;margin:2px 0">${U.escapeHtml(s.name)}</div>
             <div style="font-size:11px;color:#475569">${U.escapeHtml(s.address)}</div>
             <button type="button" data-osm-claim="1" style="margin-top:8px;width:100%;background:#0f172a;color:#fff;border:none;border-radius:6px;padding:6px 8px;font-size:11px;font-weight:600;cursor:pointer">Reivindicar / Cadastrar no IMecanic</button>

@@ -1,4 +1,4 @@
-/* IMecanic v6.1 — Application Controller, Event Delegation, Timers & Bootstrap */
+/* IMecanic v7.0 — Application Controller, Event Delegation, Timers & Bootstrap */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -28,6 +28,7 @@
       addressQuery: '',
       addressSuggestions: [],
       osmShops: [],
+      osmSource: '',
       osmLoading: false,
       activeRouteInfo: null,
       activeRouteData: null,
@@ -754,13 +755,29 @@
               this.render();
               const res = await IM.Geo.fetchOSMRepairShops(this.ctx.driverPos.lat, this.ctx.driverPos.lng);
               this.ctx.osmLoading = false;
-              if (res.ok) {
+              if (res.ok && res.items.length) {
                 this.ctx.osmShops = res.items;
-                U.toast(`${res.items.length} oficina(s) pública(s) carregada(s) via OpenStreetMap!`, 'success');
+                this.ctx.osmSource = res.source || 'OpenStreetMap';
+                U.toast(`${res.items.length} oficinas públicas carregadas (${this.ctx.osmSource}). Clique em um pino cinza para reivindicar.`, 'success');
               } else {
-                U.toast(res.error || 'Não foi possível consultar OpenStreetMap agora.', 'warning');
+                U.toast('Nenhuma oficina pública encontrada nesta área.', 'warning');
               }
               this.render();
+              break;
+            }
+            case 'set-sort-pill':
+              this.ctx.sortBy = id || 'score';
+              this.render();
+              break;
+            case 'pick-sos-symptom': {
+              const idx = parseInt(target.getAttribute('data-idx'), 10);
+              const sym = (C.EMERGENCY_QUICK_SYMPTOMS || [])[idx];
+              if (sym) {
+                this.ctx.emergencyDraftDesc = sym.text;
+                const ta = document.getElementById('sos-desc-input');
+                if (ta) ta.value = sym.text;
+                else this.render();
+              }
               break;
             }
             case 'advance-round':
@@ -939,6 +956,7 @@
               await IM.DB.resetDemo();
               this.ctx.cart = [];
               this.ctx.osmShops = [];
+              this.ctx.osmSource = '';
               this.ctx.activeRouteInfo = null;
               this.ctx.activeRouteData = null;
               this.ctx.activeVrpStops = null;

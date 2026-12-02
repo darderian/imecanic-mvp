@@ -154,11 +154,13 @@
         return `Economia de ${U.formatKm(plan.saved_m)} (${plan.saved_pct}%) via ${plan.algorithm}`;
       });
 
-      await runCase('CT14', 'Geocodificação resiliente (acentuação + fallback sem rede)', async () => {
+      await runCase('CT14', 'Geocodificação + Oficinas OSM resilientes (fallback offline)', async () => {
         const r1 = await IM.Geo.searchAddress('grajau', { forceOffline: true });
         const r2 = await IM.Geo.searchAddress('maracanã', { forceOffline: true });
+        const osm = await IM.Geo.fetchOSMRepairShops(-22.9249, -43.2325, 3000, { forceOffline: true });
         assert(r1.results.length > 0 && r2.results.length > 0, 'Deve encontrar bairros com e sem acento');
-        return `Matches offline validados (${r1.results[0].name.split('—')[0].trim()} & ${r2.results[0].name.split('—')[0].trim()})`;
+        assert(osm.ok && osm.items.length >= 4, 'Fallback OSM deve retornar oficinas públicas próximas');
+        return `Endereços (${r1.results[0].name.split('—')[0].trim()}/${r2.results[0].name.split('—')[0].trim()}) + ${osm.items.length} pontos via ${osm.source}`;
       });
 
       await runCase('CT15', 'Regras extras: cancelamento <2h, reputação <3,5 e rollback VRP', async (db, api) => {

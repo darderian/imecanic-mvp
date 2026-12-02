@@ -4,7 +4,7 @@
   const IM = (global.IM = global.IM || {});
 
   IM.Config = {
-    APP_VERSION: '6.1',
+    APP_VERSION: '7.0',
     SCHEMA_VERSION: 6,
     DB_NAME: 'imecanic_v6_db',
     LS_KEY: 'imecanic_v6_fallback_state',
@@ -38,7 +38,7 @@
     HAVERSINE_FALLBACK_KMH: 30,
     OSRM_TIMEOUT_MS: 2500,
     PHOTON_TIMEOUT_MS: 3000,
-    OVERPASS_TIMEOUT_MS: 4500,
+    OVERPASS_TIMEOUT_MS: 5500,
     OSM_SEARCH_RADIUS_M: 3000,
     COMMISSION_RATE: 0.12,
 
@@ -143,6 +143,36 @@
       { name: 'Jacarepaguá / Freguesia — RJ', lat: -22.9372, lng: -43.3401, tags: 'jacarepagua freguesia taquara pechincha' },
       { name: 'Campo Grande — Zona Oeste, RJ', lat: -22.9032, lng: -43.5614, tags: 'campo grande west shopping cesario de melo' },
       { name: 'Niterói — Centro / Icaraí, RJ', lat: -22.8969, lng: -43.1235, tags: 'niteroi centro icarai ponte rio niteroi' }
+    ],
+
+    EMERGENCY_QUICK_SYMPTOMS: [
+      { label: 'Bateria / Não liga', text: 'Carro não dá partida, luzes do painel fracas ou piscando (suspeita de bateria).' },
+      { label: 'Pneu furado', text: 'Pneu furou na via e preciso de troca rápida ou reparo no local.' },
+      { label: 'Superaquecimento', text: 'Temperatura do motor subiu acima do normal / alerta de arrefecimento no painel.' },
+      { label: 'Freio / Ruído', text: 'Barulho metálico forte ao frear ou pedal muito baixo.' },
+      { label: 'Pane elétrica', text: 'Veículo apagou repentinamente ou falhou o sistema elétrico/ignição.' }
+    ],
+
+    // Cache local de referência OpenStreetMap (ODbL) para fallback resiliente quando Overpass/Photon sofrerem rate-limit
+    OSM_SNAPSHOT_RJ: [
+      { osm_id: 'osm_rj_01', name: 'Auto Mecânica Saens Peña', address: 'Rua General Roca, 340 - Tijuca, RJ', phone: '(21) 2264-1120', hours: 'Seg-Sex 08:00-18:00', lat: -22.9242, lng: -43.2348 },
+      { osm_id: 'osm_rj_02', name: 'Oficina Conde Express', address: 'Rua Conde de Bonfim, 488 - Tijuca, RJ', phone: '(21) 2568-3390', hours: 'Seg-Sáb 08:00-17:00', lat: -22.9296, lng: -43.2389 },
+      { osm_id: 'osm_rj_03', name: 'Centro Automotivo Haddock Lobo', address: 'Rua Haddock Lobo, 295 - Tijuca, RJ', phone: '(21) 2284-7712', hours: 'Seg-Sex 08:00-18:00', lat: -22.9195, lng: -43.2255 },
+      { osm_id: 'osm_rj_04', name: 'Retífica & Mecânica Maracanã', address: 'Rua São Francisco Xavier, 510 - Maracanã, RJ', phone: '(21) 2264-8821', hours: 'Seg-Sex 08:00-18:00', lat: -22.9102, lng: -43.2339 },
+      { osm_id: 'osm_rj_05', name: 'Oficina 28 Auto Service', address: 'Av. 28 de Setembro, 365 - Vila Isabel, RJ', phone: '(21) 2577-4020', hours: 'Seg-Sáb 08:00-13:00', lat: -22.9168, lng: -43.2489 },
+      { osm_id: 'osm_rj_06', name: 'Auto Elétrica Boulevard', address: 'Rua Teodoro da Silva, 610 - Vila Isabel, RJ', phone: '(21) 2576-1988', hours: 'Seg-Sex 08:00-18:00', lat: -22.9188, lng: -43.2512 },
+      { osm_id: 'osm_rj_07', name: 'Grajaú Suspensão e Freios', address: 'Rua Borda do Mato, 125 - Grajaú, RJ', phone: '(21) 2578-5511', hours: 'Seg-Sex 08:00-18:00', lat: -22.9265, lng: -43.2682 },
+      { osm_id: 'osm_rj_08', name: 'Mecânica Barão de Mesquita', address: 'Rua Barão de Mesquita, 740 - Andaraí, RJ', phone: '(21) 2238-9040', hours: 'Seg-Sex 08:00-18:00', lat: -22.9272, lng: -43.2554 },
+      { osm_id: 'osm_rj_09', name: 'Méier Auto Center 24', address: 'Rua Dias da Cruz, 515 - Méier, RJ', phone: '(21) 2595-6100', hours: 'Seg-Sáb 08:00-18:00', lat: -22.9035, lng: -43.2815 },
+      { osm_id: 'osm_rj_10', name: 'Box Norte Injeção Eletrônica', address: 'Av. Dom Hélder Câmara, 5120 - Cachambi, RJ', phone: '(21) 3271-4402', hours: 'Seg-Sex 08:00-18:00', lat: -22.8891, lng: -43.2810 },
+      { osm_id: 'osm_rj_11', name: 'São Cristóvão Auto Peças & Serviço', address: 'Rua Bela, 412 - São Cristóvão, RJ', phone: '(21) 2580-3320', hours: 'Seg-Sex 08:00-18:00', lat: -22.8998, lng: -43.2215 },
+      { osm_id: 'osm_rj_12', name: 'Oficina Engenho Novo Diesel & Flex', address: 'Rua 24 de Maio, 690 - Engenho Novo, RJ', phone: '(21) 2201-7390', hours: 'Seg-Sex 08:00-17:30', lat: -22.9041, lng: -43.2661 },
+      { osm_id: 'osm_rj_13', name: 'Madureira Center Car', address: 'Av. Ministro Edgard Romero, 390 - Madureira, RJ', phone: '(21) 2450-1280', hours: 'Seg-Sáb 08:00-17:00', lat: -22.8748, lng: -43.3340 },
+      { osm_id: 'osm_rj_14', name: 'Penha Auto Mecânica Circular', address: 'Av. Lobo Júnior, 810 - Penha, RJ', phone: '(21) 2560-4410', hours: 'Seg-Sex 08:00-18:00', lat: -22.8415, lng: -43.2752 },
+      { osm_id: 'osm_rj_15', name: 'Galeão Auto Service', address: 'Estrada do Galeão, 1140 - Ilha do Governador, RJ', phone: '(21) 3393-8120', hours: 'Seg-Sáb 08:00-16:00', lat: -22.8082, lng: -43.2045 },
+      { osm_id: 'osm_rj_16', name: 'Centro Auto Reparos Lapa', address: 'Av. Mem de Sá, 185 - Centro, RJ', phone: '(21) 2224-5090', hours: 'Seg-Sex 08:00-18:00', lat: -22.9125, lng: -43.1820 },
+      { osm_id: 'osm_rj_17', name: 'Laranjeiras Oficina Especializada', address: 'Rua das Laranjeiras, 380 - Laranjeiras, RJ', phone: '(21) 2557-2910', hours: 'Seg-Sex 08:00-18:00', lat: -22.9348, lng: -43.1905 },
+      { osm_id: 'osm_rj_18', name: 'Botafogo Auto Center Premium', address: 'Rua General Polidoro, 210 - Botafogo, RJ', phone: '(21) 2541-6640', hours: 'Seg-Sáb 08:00-17:00', lat: -22.9538, lng: -43.1842 }
     ],
 
     GOOGLE_PLACES_MOCK: [

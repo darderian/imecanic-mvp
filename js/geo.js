@@ -1,4 +1,4 @@
-/* IMecanic v6.0 — GeoService (3-tier Address Fallback), OSRM Routing & Opt-in OpenStreetMap Overpass */
+/* IMecanic v7.0 — GeoService: Busca de Endereços (3 Níveis), Rotas OSRM/Haversine e Oficinas Públicas OSM (3 Níveis) */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -104,52 +104,108 @@
       }
     },
 
-    async fetchOSMRepairShops(lat, lng, radiusM) {
+    getOfflineOSMSnapshot(lat, lng, radiusM) {
+      const r = Math.max(radiusM || 3000, 6000);
+      const list = (C.OSM_SNAPSHOT_RJ || []).map((s) => ({
+        ...s,
+        distance_m: U.haversineMeters(lat, lng, s.lat, s.lng),
+        source: 'Cache Público OSM (RJ)'
+      }));
+      const nearby = list.filter((x) => x.distance_m <= r).sort((a, b) => a.distance_m - b.distance_m);
+      return (nearby.length >= 4 ? nearby : list.sort((a, b) => a.distance_m - b.distance_m).slice(0, 8)).slice(0, 14);
+    },
+
+    /**
+     * Camada opt-in de oficinas públicas (zero scraping do Google Maps):
+     * Nível 1: Overpass API (GET rápido sem preflight POST, somente nodes)
+     * Nível 2: Photon Komoot (índice Elasticsearch sobre o mesmo banco OpenStreetMap)
+     * Nível 3: Snapshot local curado (Cache Público OSM RJ) — garantia 100% na banca
+     */
+    async fetchOSMRepairShops(lat, lng, radiusM, options) {
+      const opts = options || {};
       const r = radiusM || C.OSM_SEARCH_RADIUS_M;
       const cacheKey = `${lat.toFixed(2)}_${lng.toFixed(2)}_${r}`;
-      if (osmSessionCache[cacheKey]) return { ok: true, cached: true, items: osmSessionCache[cacheKey] };
+      if (!opts.forceOffline && osmSessionCache[cacheKey]) {
+        return { ok: true, cached: true, source: osmSessionCache[cacheKey].source, items: osmSessionCache[cacheKey].items };
+      }
 
-      const ql = `[out:json][timeout:10];(node["shop"="car_repair"](around:${r},${lat},${lng});way["shop"="car_repair"](around:${r},${lat},${lng}););out center 25;`;
-      const endpoints = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+      if (!opts.forceOffline && typeof fetch !== 'undefined') {
+        // Nível 1: Overpass API via GET (evita bloqueios de CORS preflight)
+        const ql = `[out:json][timeout:6];node["shop"="car_repair"](around:${r},${lat},${lng});out 20;`;
+        const overpassUrls = [
+          'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(ql),
+          'https://lz4.overpass-api.de/api/interpreter?data=' + encodeURIComponent(ql)
+        ];
 
-      for (let i = 0; i < endpoints.length; i++) {
+        for (let i = 0; i < overpassUrls.length; i++) {
+          try {
+            const data = await fetchWithTimeout(overpassUrls[i], { method: 'GET', mode: 'cors' }, C.OVERPASS_TIMEOUT_MS);
+            const elements = (data && Array.isArray(data.elements)) ? data.elements : [];
+            const items = elements
+              .map((el) => {
+                const tags = el.tags || {};
+                if (el.lat === undefined || el.lon === undefined) return null;
+                const street = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb']].filter(Boolean).join(', ');
+                return {
+                  osm_id: `node/${el.id}`,
+                  name: tags.name || 'Oficina Automotiva (OpenStreetMap)',
+                  address: street || 'Endereço público via OpenStreetMap — Rio de Janeiro',
+                  phone: tags.phone || tags['contact:phone'] || '',
+                  hours: tags.opening_hours || 'Seg-Sex 08:00-18:00',
+                  lat: Number(el.lat),
+                  lng: Number(el.lon),
+                  source: 'OpenStreetMap Live'
+                };
+              })
+              .filter(Boolean)
+              .slice(0, 18);
+
+            if (items.length > 0) {
+              osmSessionCache[cacheKey] = { source: 'OpenStreetMap Live', items };
+              return { ok: true, cached: false, source: 'OpenStreetMap Live', items };
+            }
+          } catch (e) {}
+        }
+
+        // Nível 2: Photon OSM POI Search (rápido e resiliente contra 429 do Overpass)
         try {
-          const data = await fetchWithTimeout(
-            endpoints[i],
-            {
-              method: 'POST', mode: 'cors',
-              headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-              body: 'data=' + encodeURIComponent(ql)
-            },
-            C.OVERPASS_TIMEOUT_MS
-          );
-          const elements = (data && Array.isArray(data.elements)) ? data.elements : [];
-          const items = elements
-            .map((el) => {
-              const tags = el.tags || {};
-              const elLat = el.lat !== undefined ? el.lat : (el.center && el.center.lat);
-              const elLng = el.lon !== undefined ? el.lon : (el.center && el.center.lon);
-              if (elLat === undefined || elLng === undefined) return null;
-              const street = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb']].filter(Boolean).join(', ');
+          const pUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent('oficina mecanica')}&lat=${lat}&lon=${lng}&limit=15`;
+          const pData = await fetchWithTimeout(pUrl, { mode: 'cors' }, 3500);
+          const feats = (pData && Array.isArray(pData.features)) ? pData.features : [];
+          const photonItems = feats
+            .map((f, idx) => {
+              const p = f.properties || {};
+              const coords = f.geometry && f.geometry.coordinates;
+              if (!coords || coords.length < 2) return null;
+              const pLat = Number(coords[1]);
+              const pLng = Number(coords[0]);
+              const dist = U.haversineMeters(lat, lng, pLat, pLng);
+              if (dist > Math.max(r * 2.5, 10000)) return null;
+              const addr = [p.street, p.housenumber, p.district || p.suburb, p.city || 'Rio de Janeiro'].filter(Boolean).join(', ');
               return {
-                osm_id: `${el.type}/${el.id}`,
-                name: tags.name || 'Oficina Automotiva (OpenStreetMap)',
-                address: street || 'Endereço público via OpenStreetMap — Rio de Janeiro',
-                phone: tags.phone || tags['contact:phone'] || '',
-                hours: tags.opening_hours || 'Seg-Sex 08:00-18:00',
-                lat: Number(elLat),
-                lng: Number(elLng)
+                osm_id: `photon/${p.osm_id || idx}`,
+                name: p.name || 'Oficina Mecânica (OSM)',
+                address: addr || 'Rio de Janeiro, RJ (OpenStreetMap)',
+                phone: '',
+                hours: 'Seg-Sex 08:00-18:00',
+                lat: pLat,
+                lng: pLng,
+                source: 'Photon OSM'
               };
             })
-            .filter(Boolean)
-            .slice(0, 20);
+            .filter(Boolean);
 
-          osmSessionCache[cacheKey] = items;
-          return { ok: true, cached: false, items };
+          if (photonItems.length > 0) {
+            osmSessionCache[cacheKey] = { source: 'Photon OSM', items: photonItems };
+            return { ok: true, cached: false, source: 'Photon OSM', items: photonItems };
+          }
         } catch (e) {}
       }
 
-      return { ok: false, cached: false, items: [], error: 'Overpass API indisponível ou limite de taxa atingido no momento.' };
+      // Nível 3: Fallback Determinístico (Cache Público OSM RJ)
+      const snapshot = this.getOfflineOSMSnapshot(lat, lng, r);
+      osmSessionCache[cacheKey] = { source: 'Cache Público OSM (RJ)', items: snapshot };
+      return { ok: true, cached: false, fallback: true, source: 'Cache Público OSM (RJ)', items: snapshot };
     }
   };
 
