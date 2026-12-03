@@ -1,4 +1,4 @@
-/* IMecanic v7.0 — Application Controller, Event Delegation, Timers & Bootstrap */
+/* IMecanic v7.2 — Application Controller, Event Delegation, Timers & Bootstrap */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -87,6 +87,46 @@
 
     _saveCart() {
       try { global.localStorage.setItem(C.LS_CART_KEY, JSON.stringify(this.ctx.cart)); } catch (e) {}
+    },
+
+    _getProviderOwnerId(providerId) {
+      const prov = IM.DB.state.providers.find((p) => p.id === providerId);
+      if (prov && prov.owner_id) return prov.owner_id;
+      const fallbackProv = IM.DB.state.providers.find((p) => p.kind === 'oficina');
+      return fallbackProv ? fallbackProv.owner_id : 'usr_prov_1';
+    },
+
+    _syncCartWithVehicle(notify) {
+      if (!this.ctx.cart.length) return;
+      const vehs = IM.API.listVehicles(this.ctx.customerId);
+      const veh = vehs.find((v) => v.id === this.ctx.selectedVehicleId) || vehs[0];
+      const cat = veh ? veh.category : 'hatch';
+
+      let updatedCount = 0;
+      let removedCount = 0;
+      const nextCart = [];
+
+      this.ctx.cart.forEach((item) => {
+        const pp = IM.DB.state.package_prices.find(
+          (p) => p.package_id === item.package_id && p.category === cat && p.price_cents > 0
+        );
+        if (!pp) {
+          removedCount++;
+          return;
+        }
+        if (pp.price_cents !== item.price_cents) updatedCount++;
+        nextCart.push({ ...item, price_cents: pp.price_cents });
+      });
+
+      this.ctx.cart = nextCart;
+      this._saveCart();
+
+      if (notify && (updatedCount > 0 || removedCount > 0)) {
+        const parts = [];
+        if (updatedCount > 0) parts.push(`${updatedCount} preço(s) atualizado(s) para ${U.categoryLabel(cat)}`);
+        if (removedCount > 0) parts.push(`${removedCount} item(ns) sem preço para ${U.categoryLabel(cat)} removido(s)`);
+        U.toast('Carrinho ajustado: ' + parts.join(' • ') + '.', 'info');
+      }
     },
 
     _ensureValidSelections() {
@@ -459,17 +499,16 @@
     _bindEvents() {
       const debouncedAddrSearch = U.debounce(async (val) => {
         this.ctx.addressQuery = val;
+        const slot = document.getElementById('addr-suggestions-slot');
         if (!val || val.trim().length < 2) {
           this.ctx.addressSuggestions = [];
-          this.render();
+          if (slot) slot.innerHTML = '';
           return;
         }
         const res = await IM.Geo.searchAddress(val);
         this.ctx.addressSuggestions = res.results || [];
-        this.render();
-        const inp = document.getElementById('addr-search-input');
-        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-      }, 350);
+        if (slot) slot.innerHTML = IM.Views.renderAddressSuggestions(this.ctx);
+      }, 300);
 
       // Click Delegation
       document.addEventListener('click', async (ev) => {
@@ -687,7 +726,7 @@
               this.ctx.cartOpen = false;
               this.ctx.view = 'driver';
               this.ctx.driverTab = 'bookings';
-              U.toast(`${plan.stops.length} paradas da rota VRP agendadas atomicamente!`, 'success');
+              U.toast(`${plan.stops.length} paradas da rota agendadas em sequência com sucesso!`, 'success');
               this.render();
               break;
             }
@@ -753,7 +792,8 @@
             case 'load-osm-shops': {
               this.ctx.osmLoading = true;
               this.render();
-              const res = await IM.Geo.fetchOSMRepairShops(this.ctx.driverPos.lat, this.ctx.driverPos.lng);
+              const osmRadiusM = Math.min(Math.max((this.ctx.radiusKm || 6) * 1000, 5000), 10000);
+              const res = await IM.Geo.fetchOSMRepairShops(this.ctx.driverPos.lat, this.ctx.driverPos.lng, osmRadiusM);
               this.ctx.osmLoading = false;
               if (res.ok && res.items.length) {
                 this.ctx.osmShops = res.items;
@@ -817,23 +857,25 @@
               }
               await IM.API.deleteAccountCascade(this.ctx.customerId);
               this.ctx.customerId = 'usr_cliente_1';
-              U.toast('Conta e dados vinculados excluídos em cascata (LGPD).', 'info');
+              U.toast('Sua conta e todos os dados vinculados foram excluídos (LGPD).', 'info');
               this.render();
               break;
             case 'bk-transition': {
               const to = target.getAttribute('data-to');
-              await IM.API.transitionBooking('usr_admin_1', id, to);
+              const bk = IM.DB.state.bookings.find((b) => b.id === id);
+              const actorId = bk ? this._getProviderOwnerId(bk.provider_id) : this._getProviderOwnerId(this.ctx.selectedWorkshopId);
+              await IM.API.transitionBooking(actorId, id, to);
               U.toast(`Reserva atualizada para "${to}".`, 'success');
               this.render();
               break;
             }
             case 'toggle-pkg-active':
-              await IM.API.togglePackageActive('usr_admin_1', this.ctx.selectedWorkshopId, id);
+              await IM.API.togglePackageActive(this._getProviderOwnerId(this.ctx.selectedWorkshopId), this.ctx.selectedWorkshopId, id);
               U.toast('Status do pacote atualizado.', 'info');
               this.render();
               break;
             case 'delete-avail':
-              await IM.API.deleteAvailability('usr_admin_1', this.ctx.selectedWorkshopId, id);
+              await IM.API.deleteAvailability(this._getProviderOwnerId(this.ctx.selectedWorkshopId), this.ctx.selectedWorkshopId, id);
               U.toast('Regra de horário removida.', 'info');
               this.render();
               break;
@@ -853,7 +895,7 @@
             case 'toggle-mech-online': {
               const mech = IM.DB.state.providers.find((p) => p.id === id);
               if (mech) {
-                await IM.API.setMechanicOnline('usr_admin_1', id, !mech.is_online);
+                await IM.API.setMechanicOnline(this._getProviderOwnerId(id), id, !mech.is_online);
                 U.toast(mech.is_online ? 'Mecânico agora está ONLINE.' : 'Mecânico colocado OFFLINE.', 'info');
                 this.render();
               }
@@ -862,24 +904,27 @@
             case 'accept-offer': {
               const reqId = target.getAttribute('data-req');
               const provId = target.getAttribute('data-prov');
-              await IM.API.acceptEmergencyOffer('usr_admin_1', reqId, provId);
-              U.toast('Chamado aceito atomicamente! Demais ofertas expiradas.', 'success');
+              await IM.API.acceptEmergencyOffer(this._getProviderOwnerId(provId), reqId, provId);
+              U.toast('Chamado reservado para você! As demais ofertas foram encerradas.', 'success');
               this.render();
               break;
             }
             case 'decline-offer': {
               const reqId = target.getAttribute('data-req');
               const provId = target.getAttribute('data-prov');
-              await IM.API.declineEmergencyOffer('usr_admin_1', reqId, provId);
+              await IM.API.declineEmergencyOffer(this._getProviderOwnerId(provId), reqId, provId);
               U.toast('Oferta recusada.', 'info');
               this.render();
               break;
             }
-            case 'emg-status':
-              await IM.API.updateEmergencyStatus('usr_admin_1', id, target.getAttribute('data-to'));
+            case 'emg-status': {
+              const req = IM.DB.state.emergency_requests.find((r) => r.id === id);
+              const actorId = req && req.accepted_provider_id ? this._getProviderOwnerId(req.accepted_provider_id) : this._getProviderOwnerId(this.ctx.selectedMechanicId);
+              await IM.API.updateEmergencyStatus(actorId, id, target.getAttribute('data-to'));
               U.toast('Status do socorro atualizado em tempo real!', 'success');
               this.render();
               break;
+            }
             case 'demo-quick-book': {
               const provId = target.getAttribute('data-provider');
               const pkgId = target.getAttribute('data-pkg');
@@ -908,7 +953,8 @@
             case 'demo-finish-sos': {
               const req = IM.DB.state.emergency_requests.find((r) => r.id === id);
               if (req) {
-                await IM.API.updateEmergencyStatus('usr_admin_1', id, 'concluido', req.estimated_price_cents);
+                const actorId = req.accepted_provider_id ? this._getProviderOwnerId(req.accepted_provider_id) : this._getProviderOwnerId(this.ctx.selectedMechanicId);
+                await IM.API.updateEmergencyStatus(actorId, id, 'concluido', req.estimated_price_cents);
                 U.toast('Socorro concluído e localização ocultada (LGPD)!', 'success');
                 this.render();
               }
@@ -936,13 +982,16 @@
               break;
             case 'switch-customer':
               this.ctx.customerId = id;
+              this.ctx.cart = [];
+              this.ctx.cartSelectedSlots = {};
+              this._saveCart();
               this.ctx.modal = null;
               this._ensureValidSelections();
-              U.toast('Conta cliente alternada.', 'success');
+              U.toast('Conta cliente alternada e carrinho reiniciado.', 'success');
               this.render();
               break;
             case 'export-db-json':
-              this._downloadJSON('imecanic_v6_backup.json', IM.DB.exportJSON());
+              this._downloadJSON('imecanic_v7_backup.json', IM.DB.exportJSON());
               U.toast('Backup completo do banco exportado em JSON.', 'success');
               break;
             case 'run-tests': {
@@ -1017,7 +1066,7 @@
         }
 
         if (!act) return;
-        if (act === 'select-vehicle') { this.ctx.selectedVehicleId = t.value; this.render(); }
+        if (act === 'select-vehicle') { this.ctx.selectedVehicleId = t.value; this._syncCartWithVehicle(true); this.render(); }
         else if (act === 'select-radius') { this.ctx.radiusKm = parseInt(t.value, 10) || 15; this.render(); }
         else if (act === 'select-sort') { this.ctx.sortBy = t.value; this.render(); }
         else if (act === 'toggle-banca-mode') { this.ctx.bancaFormulaMode = t.checked; this.render(); }
@@ -1031,9 +1080,8 @@
           debouncedAddrSearch(t.value);
         } else if (t.id === 'google-place-query') {
           this.ctx.googleSearchQuery = t.value;
-          this.render();
-          const el = document.getElementById('google-place-query');
-          if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+          const gpSlot = document.getElementById('google-places-slot');
+          if (gpSlot) gpSlot.innerHTML = IM.Views.renderGooglePlaceSuggestions(this.ctx);
         }
       });
 
@@ -1066,7 +1114,7 @@
             this.render();
           } else if (form.id === 'package-form') {
             const items = String(fd.get('items') || '').split(',').map((s) => s.trim()).filter(Boolean);
-            await IM.API.savePackage('usr_admin_1', this.ctx.selectedWorkshopId, {
+            await IM.API.savePackage(this._getProviderOwnerId(this.ctx.selectedWorkshopId), this.ctx.selectedWorkshopId, {
               catalog_id: fd.get('catalog_id'),
               title: fd.get('title'),
               included_items: items,
@@ -1082,14 +1130,14 @@
             U.toast('Pacote publicado e visível na busca!', 'success');
             this.render();
           } else if (form.id === 'avail-form') {
-            await IM.API.saveAvailability('usr_admin_1', this.ctx.selectedWorkshopId, {
+            await IM.API.saveAvailability(this._getProviderOwnerId(this.ctx.selectedWorkshopId), this.ctx.selectedWorkshopId, {
               weekday: fd.get('weekday'), start_time: fd.get('start_time'),
               end_time: fd.get('end_time'), slot_minutes: fd.get('slot_minutes'), capacity: fd.get('capacity')
             });
             U.toast('Grade de horário salva!', 'success');
             this.render();
           } else if (form.id === 'provider-register-form') {
-            const created = await IM.API.saveProvider('usr_admin_1', {
+            const created = await IM.API.saveProvider(this._getProviderOwnerId(this.ctx.selectedWorkshopId), {
               name: fd.get('name'), kind: fd.get('kind'), address: fd.get('address'),
               phone: fd.get('phone'), google_place_id: fd.get('google_place_id') || null,
               lat: this.ctx.registerDraft.lat, lng: this.ctx.registerDraft.lng,
@@ -1108,7 +1156,9 @@
           } else if (form.id === 'emg-finish-form') {
             const reqId = form.getAttribute('data-id');
             const cents = U.brlInputToCents(fd.get('final_price'));
-            await IM.API.updateEmergencyStatus('usr_admin_1', reqId, 'concluido', cents);
+            const req = IM.DB.state.emergency_requests.find((r) => r.id === reqId);
+            const actorId = req && req.accepted_provider_id ? this._getProviderOwnerId(req.accepted_provider_id) : this._getProviderOwnerId(this.ctx.selectedMechanicId);
+            await IM.API.updateEmergencyStatus(actorId, reqId, 'concluido', cents);
             U.toast('Socorro concluído! Localização do cliente ocultada (LGPD).', 'success');
             this.render();
           } else if (form.id === 'register-account-form') {

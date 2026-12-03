@@ -1,4 +1,4 @@
-/* IMecanic v7.0 — GeoService: Busca de Endereços (3 Níveis), Rotas OSRM/Haversine e Oficinas Públicas OSM (3 Níveis) */
+/* IMecanic v7.1 — GeoService: Busca de Endereços (3 Níveis), Rotas OSRM/Haversine e Oficinas Públicas OSM Agregadas */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -6,6 +6,9 @@
   const U = IM.Utils;
 
   const osmSessionCache = {};
+  const AUTO_NAME_REGEX = /oficina|mec[aâ]nic|auto\s*center|centro\s*automotiv|auto\s*el[eé]tric|borracharia|pneus|freios|funilaria|ret[ií]fica|lanternagem/i;
+  const VALID_OSM_VALUES = new Set(['car_repair', 'tyres', 'car_parts', 'car']);
+  const MIN_TARGET_SHOPS = 6;
 
   function fetchWithTimeout(url, options, timeoutMs) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -23,6 +26,28 @@
         if (timer) clearTimeout(timer);
         throw err;
       });
+  }
+
+  function dedupeShops(list, originLat, originLng) {
+    const unique = [];
+    for (let i = 0; i < list.length; i++) {
+      const cand = list[i];
+      const normName = U.normalizeText(cand.name);
+      const isDup = unique.some((u) => {
+        if (u.osm_id && cand.osm_id && u.osm_id === cand.osm_id) return true;
+        const d = U.haversineMeters(u.lat, u.lng, cand.lat, cand.lng);
+        if (d < 45) return true;
+        if (d < 150 && normName && U.normalizeText(u.name) === normName) return true;
+        return false;
+      });
+      if (!isDup) {
+        unique.push({
+          ...cand,
+          distance_m: U.haversineMeters(originLat, originLng, cand.lat, cand.lng)
+        });
+      }
+    }
+    return unique.sort((a, b) => a.distance_m - b.distance_m);
   }
 
   const Geo = {
@@ -105,7 +130,7 @@
     },
 
     getOfflineOSMSnapshot(lat, lng, radiusM) {
-      const r = Math.max(radiusM || 3000, 6000);
+      const r = Math.max(radiusM || 6000, 6000);
       const list = (C.OSM_SNAPSHOT_RJ || []).map((s) => ({
         ...s,
         distance_m: U.haversineMeters(lat, lng, s.lat, s.lng),
@@ -115,97 +140,149 @@
       return (nearby.length >= 4 ? nearby : list.sort((a, b) => a.distance_m - b.distance_m).slice(0, 8)).slice(0, 14);
     },
 
-    /**
-     * Camada opt-in de oficinas públicas (zero scraping do Google Maps):
-     * Nível 1: Overpass API (GET rápido sem preflight POST, somente nodes)
-     * Nível 2: Photon Komoot (índice Elasticsearch sobre o mesmo banco OpenStreetMap)
-     * Nível 3: Snapshot local curado (Cache Público OSM RJ) — garantia 100% na banca
-     */
-    async fetchOSMRepairShops(lat, lng, radiusM, options) {
-      const opts = options || {};
-      const r = radiusM || C.OSM_SEARCH_RADIUS_M;
-      const cacheKey = `${lat.toFixed(2)}_${lng.toFixed(2)}_${r}`;
-      if (!opts.forceOffline && osmSessionCache[cacheKey]) {
-        return { ok: true, cached: true, source: osmSessionCache[cacheKey].source, items: osmSessionCache[cacheKey].items };
-      }
+    async _queryOverpass(lat, lng, r) {
+      // Consulta nwr (nodes + ways/edifícios + relations) cobrindo car_repair, tyres e craft=car_repair
+      const ql = `[out:json][timeout:8];(nwr["shop"="car_repair"](around:${r},${lat},${lng});nwr["shop"="tyres"](around:${r},${lat},${lng});nwr["craft"="car_repair"](around:${r},${lat},${lng}););out center 30;`;
+      const overpassUrls = [
+        'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(ql),
+        'https://lz4.overpass-api.de/api/interpreter?data=' + encodeURIComponent(ql)
+      ];
 
-      if (!opts.forceOffline && typeof fetch !== 'undefined') {
-        // Nível 1: Overpass API via GET (evita bloqueios de CORS preflight)
-        const ql = `[out:json][timeout:6];node["shop"="car_repair"](around:${r},${lat},${lng});out 20;`;
-        const overpassUrls = [
-          'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(ql),
-          'https://lz4.overpass-api.de/api/interpreter?data=' + encodeURIComponent(ql)
-        ];
-
-        for (let i = 0; i < overpassUrls.length; i++) {
-          try {
-            const data = await fetchWithTimeout(overpassUrls[i], { method: 'GET', mode: 'cors' }, C.OVERPASS_TIMEOUT_MS);
-            const elements = (data && Array.isArray(data.elements)) ? data.elements : [];
-            const items = elements
-              .map((el) => {
-                const tags = el.tags || {};
-                if (el.lat === undefined || el.lon === undefined) return null;
-                const street = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb']].filter(Boolean).join(', ');
-                return {
-                  osm_id: `node/${el.id}`,
-                  name: tags.name || 'Oficina Automotiva (OpenStreetMap)',
-                  address: street || 'Endereço público via OpenStreetMap — Rio de Janeiro',
-                  phone: tags.phone || tags['contact:phone'] || '',
-                  hours: tags.opening_hours || 'Seg-Sex 08:00-18:00',
-                  lat: Number(el.lat),
-                  lng: Number(el.lon),
-                  source: 'OpenStreetMap Live'
-                };
-              })
-              .filter(Boolean)
-              .slice(0, 18);
-
-            if (items.length > 0) {
-              osmSessionCache[cacheKey] = { source: 'OpenStreetMap Live', items };
-              return { ok: true, cached: false, source: 'OpenStreetMap Live', items };
-            }
-          } catch (e) {}
-        }
-
-        // Nível 2: Photon OSM POI Search (rápido e resiliente contra 429 do Overpass)
+      for (let i = 0; i < overpassUrls.length; i++) {
         try {
-          const pUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent('oficina mecanica')}&lat=${lat}&lon=${lng}&limit=15`;
-          const pData = await fetchWithTimeout(pUrl, { mode: 'cors' }, 3500);
-          const feats = (pData && Array.isArray(pData.features)) ? pData.features : [];
-          const photonItems = feats
-            .map((f, idx) => {
-              const p = f.properties || {};
-              const coords = f.geometry && f.geometry.coordinates;
-              if (!coords || coords.length < 2) return null;
-              const pLat = Number(coords[1]);
-              const pLng = Number(coords[0]);
-              const dist = U.haversineMeters(lat, lng, pLat, pLng);
-              if (dist > Math.max(r * 2.5, 10000)) return null;
-              const addr = [p.street, p.housenumber, p.district || p.suburb, p.city || 'Rio de Janeiro'].filter(Boolean).join(', ');
+          const data = await fetchWithTimeout(overpassUrls[i], { method: 'GET', mode: 'cors' }, C.OVERPASS_TIMEOUT_MS);
+          const elements = (data && Array.isArray(data.elements)) ? data.elements : [];
+          return elements
+            .map((el) => {
+              const tags = el.tags || {};
+              const elLat = el.lat !== undefined ? el.lat : (el.center && el.center.lat);
+              const elLng = el.lon !== undefined ? el.lon : (el.center && el.center.lon);
+              if (elLat === undefined || elLng === undefined) return null;
+              const street = [tags['addr:street'], tags['addr:housenumber'], tags['addr:suburb']].filter(Boolean).join(', ');
+              const defaultName = tags.shop === 'tyres' ? 'Borracharia / Pneus (OpenStreetMap)' : 'Oficina Automotiva (OpenStreetMap)';
               return {
-                osm_id: `photon/${p.osm_id || idx}`,
-                name: p.name || 'Oficina Mecânica (OSM)',
-                address: addr || 'Rio de Janeiro, RJ (OpenStreetMap)',
-                phone: '',
-                hours: 'Seg-Sex 08:00-18:00',
-                lat: pLat,
-                lng: pLng,
-                source: 'Photon OSM'
+                osm_id: `${el.type}/${el.id}`,
+                name: tags.name || defaultName,
+                address: street || 'Endereço público via OpenStreetMap — Rio de Janeiro',
+                phone: tags.phone || tags['contact:phone'] || '',
+                hours: tags.opening_hours || 'Seg-Sex 08:00-18:00',
+                lat: Number(elLat),
+                lng: Number(elLng),
+                source: 'OpenStreetMap Live'
               };
             })
             .filter(Boolean);
-
-          if (photonItems.length > 0) {
-            osmSessionCache[cacheKey] = { source: 'Photon OSM', items: photonItems };
-            return { ok: true, cached: false, source: 'Photon OSM', items: photonItems };
-          }
         } catch (e) {}
       }
+      return [];
+    },
 
-      // Nível 3: Fallback Determinístico (Cache Público OSM RJ)
+    async _queryPhotonMulti(lat, lng, r) {
+      const queries = ['oficina mecanica', 'auto center', 'mecanica'];
+      const maxDist = Math.max(r, 8000);
+      const calls = queries.map((q) => {
+        const pUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${lat}&lon=${lng}&limit=12`;
+        return fetchWithTimeout(pUrl, { mode: 'cors' }, 3500).catch(() => null);
+      });
+
+      const responses = await Promise.all(calls);
+      const collected = [];
+
+      responses.forEach((pData) => {
+        const feats = (pData && Array.isArray(pData.features)) ? pData.features : [];
+        feats.forEach((f, idx) => {
+          const p = f.properties || {};
+          const coords = f.geometry && f.geometry.coordinates;
+          if (!coords || coords.length < 2) return;
+          if (['street', 'city', 'district', 'state', 'country'].includes(p.type)) return;
+
+          const name = String(p.name || '').trim();
+          const isValidTag = VALID_OSM_VALUES.has(p.osm_value);
+          const isValidName = AUTO_NAME_REGEX.test(name);
+          if (!isValidTag && !isValidName) return;
+
+          const pLat = Number(coords[1]);
+          const pLng = Number(coords[0]);
+          const dist = U.haversineMeters(lat, lng, pLat, pLng);
+          if (dist > maxDist) return;
+
+          const addr = [p.street, p.housenumber, p.district || p.suburb, p.city || 'Rio de Janeiro'].filter(Boolean).join(', ');
+          collected.push({
+            osm_id: p.osm_id ? `${p.osm_type || 'N'}/${p.osm_id}` : `photon/${idx}_${pLat.toFixed(4)}`,
+            name: name || 'Oficina Mecânica (OSM)',
+            address: addr || 'Rio de Janeiro, RJ (OpenStreetMap)',
+            phone: '',
+            hours: 'Seg-Sex 08:00-18:00',
+            lat: pLat,
+            lng: pLng,
+            source: 'Photon OSM'
+          });
+        });
+      });
+
+      return collected;
+    },
+
+    /**
+     * Camada opt-in de oficinas públicas (zero scraping do Google Maps):
+     * 1. Overpass API (nwr: nodes + edifícios/ways, car_repair + tyres + craft)
+     * 2. Se retornar < 6 pontos, complementa com Photon OSM multi-termo filtrado (em paralelo)
+     * 3. Se cobertura ao vivo continuar < 6 pontos, mescla com Cache Público OSM (RJ) mantendo transparência da fonte
+     */
+    async fetchOSMRepairShops(lat, lng, radiusM, options) {
+      const opts = options || {};
+      const r = Math.min(Math.max(Number(radiusM) || C.OSM_SEARCH_RADIUS_M, 3000), 10000);
+      const cacheKey = `${lat.toFixed(2)}_${lng.toFixed(2)}_${r}`;
+      if (!opts.forceOffline && osmSessionCache[cacheKey]) {
+        return { ok: true, cached: true, ...osmSessionCache[cacheKey] };
+      }
+
+      let liveItems = [];
+      let usedOverpass = false;
+      let usedPhoton = false;
+
+      if (!opts.forceOffline && typeof fetch !== 'undefined') {
+        const overpassItems = await this._queryOverpass(lat, lng, r);
+        if (overpassItems.length) {
+          usedOverpass = true;
+          liveItems = liveItems.concat(overpassItems);
+        }
+
+        liveItems = dedupeShops(liveItems, lat, lng);
+
+        // Não interromper com 1 resultado: complementar com Photon se cobertura ao vivo < 6
+        if (liveItems.length < MIN_TARGET_SHOPS) {
+          const photonItems = await this._queryPhotonMulti(lat, lng, r);
+          if (photonItems.length) {
+            usedPhoton = true;
+            liveItems = dedupeShops(liveItems.concat(photonItems), lat, lng);
+          }
+        }
+      }
+
+      const liveCount = liveItems.length;
+
+      if (liveCount >= MIN_TARGET_SHOPS) {
+        const finalLive = liveItems.slice(0, 20);
+        const source = usedOverpass && usedPhoton
+          ? 'OSM + Photon Live'
+          : (usedOverpass ? 'OpenStreetMap Live' : 'Photon OSM Live');
+        const payload = { source, live_count: finalLive.length, cache_count: 0, items: finalLive };
+        osmSessionCache[cacheKey] = payload;
+        return { ok: true, cached: false, ...payload };
+      }
+
+      // Complementação híbrida transparente quando a base OSM ao vivo no raio tem poucos registros
       const snapshot = this.getOfflineOSMSnapshot(lat, lng, r);
-      osmSessionCache[cacheKey] = { source: 'Cache Público OSM (RJ)', items: snapshot };
-      return { ok: true, cached: false, fallback: true, source: 'Cache Público OSM (RJ)', items: snapshot };
+      const merged = dedupeShops(liveItems.concat(snapshot), lat, lng).slice(0, 18);
+      const cacheCount = Math.max(0, merged.length - liveCount);
+      const source = liveCount > 0
+        ? `OSM Live (${liveCount}) + Cache RJ (${cacheCount})`
+        : 'Cache Público OSM (RJ)';
+
+      const payload = { source, live_count: liveCount, cache_count: cacheCount, fallback: liveCount === 0, items: merged };
+      osmSessionCache[cacheKey] = payload;
+      return { ok: true, cached: false, ...payload };
     }
   };
 

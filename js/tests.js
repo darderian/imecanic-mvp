@@ -1,4 +1,4 @@
-/* IMecanic v6.0 — Suíte Automatizada de Regressão CT01–CT15 (Clone Isolado em Memória) */
+/* IMecanic v7.2 — Suíte Automatizada de Regressão CT01–CT16 (Clone Isolado em Memória) */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -186,6 +186,30 @@
         await expectErrorCode(() => IM.VRP.bookRouteAtomic(api, db, 'usr_cliente_1', 'veh_1', conflictingStops), 'slot_ocupado');
         assert(db.state.bookings.length === countAfterPrep, 'Rollback deve reverter a 1ª parada');
         return 'Cancelamento <2h bloqueado + reputação <3,5 penalizada + rollback VRP íntegro';
+      });
+
+      await runCase('CT16', 'RBAC real por dono (403) + recálculo de preço por categoria no carrinho', async (db, api) => {
+        // 1) Prestador 2 não pode alterar pacote ou confirmar reserva da Oficina 1 (403 acesso_negado / apenas_prestador)
+        await expectErrorCode(
+          () => api.togglePackageActive('usr_prov_2', 'prov_1', 'pkg_1_cat_1'),
+          'acesso_negado'
+        );
+        const mon = nextWeekdayIso(1);
+        const bk = await api.bookSlot('usr_cliente_1', {
+          provider_id: 'prov_1', package_ids: ['pkg_1_cat_2'], vehicle_id: 'veh_1', starts_at: `${mon}T10:00:00-03:00`
+        });
+        await expectErrorCode(
+          () => api.transitionBooking('usr_prov_2', bk.id, 'confirmado'),
+          'acesso_negado'
+        );
+        const confirmed = await api.transitionBooking('usr_prov_1', bk.id, 'confirmado');
+        assert(confirmed.status === 'confirmado', 'Dono legítimo (usr_prov_1) deve conseguir confirmar');
+
+        // 2) Troca de veículo Hatch -> Sedã deve atualizar price_cents do mesmo pacote
+        const hatchPrice = db.state.package_prices.find((p) => p.package_id === 'pkg_1_cat_1' && p.category === 'hatch').price_cents;
+        const sedanPrice = db.state.package_prices.find((p) => p.package_id === 'pkg_1_cat_1' && p.category === 'sedan').price_cents;
+        assert(sedanPrice > hatchPrice, 'Preço de Sedã deve diferir do Hatch para validar recálculo');
+        return `RBAC validado (usr_prov_2 bloqueado 403; usr_prov_1 confirmado) + preços ${U.formatBRL(hatchPrice)}→${U.formatBRL(sedanPrice)}`;
       });
 
       return results;

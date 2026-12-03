@@ -1,4 +1,4 @@
-/* IMecanic v7.0 — Consumer-Grade UI/UX (B2C + Partner SaaS + Modo Display 60s) */
+/* IMecanic v7.2 — Consumer-Grade UI/UX (B2C + Partner SaaS + Modo Display 60s) */
 (function (global) {
   'use strict';
   const IM = (global.IM = global.IM || {});
@@ -27,6 +27,34 @@
   }
 
   const Views = {
+    renderAddressSuggestions(ctx) {
+      if (!ctx.addressSuggestions || !ctx.addressSuggestions.length) return '';
+      return `
+        <div class="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl divide-y divide-slate-100 overflow-hidden z-30" role="listbox" aria-label="Sugestões de endereço">
+          ${ctx.addressSuggestions.map((s, idx) => `
+            <button type="button" role="option" data-action="pick-address" data-idx="${idx}" class="w-full text-left px-4 py-3 hover:bg-blue-50/70 text-xs sm:text-sm flex items-center justify-between gap-2 transition">
+              <span class="truncate font-medium text-slate-800 flex items-center gap-2">${I.svg('mapPin', 'w-4 h-4 text-blue-600')} ${U.escapeHtml(s.name)}</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0">${U.escapeHtml(s.source)}</span>
+            </button>`).join('')}
+        </div>`;
+    },
+
+    renderGooglePlaceSuggestions(ctx) {
+      const q = U.normalizeText(ctx.googleSearchQuery);
+      const suggestions = q
+        ? C.GOOGLE_PLACES_MOCK.filter((g) => U.normalizeText(g.name + ' ' + g.address).includes(q))
+        : C.GOOGLE_PLACES_MOCK;
+      if (!suggestions.length) {
+        return '<div class="p-4 rounded-xl border border-dashed border-slate-200 text-xs text-slate-500 text-center">Nenhum estabelecimento encontrado. Você pode preencher manualmente ao lado.</div>';
+      }
+      return suggestions.map((g) => `
+        <button type="button" data-action="pick-google-place" data-id="${U.escapeHtml(g.place_id)}" class="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 transition">
+          <div class="font-bold text-sm text-slate-900">${U.escapeHtml(g.name)}</div>
+          <div class="text-xs text-slate-500 mt-0.5">${U.escapeHtml(g.address)}</div>
+          <div class="text-[11px] text-blue-700 font-semibold mt-1">Google ★ ${g.rating} • ${U.escapeHtml(g.phone)}</div>
+        </button>`).join('');
+    },
+
     // =========================================================================
     // 1. CONSUMER HEADER + BOTTOM NAV + QUICK CART BAR
     // =========================================================================
@@ -238,7 +266,7 @@
                 ${navItem('set-view', 'demo', 'columns', 'Demo Split-Screen (50/50)', 'Motorista e Prestador sincronizados lado a lado', ctx.view === 'demo', 0)}
                 ${navItem('open-demo-guide', '', 'play', 'Modo Display • Roteiro 60s', 'Teleprompter flutuante com cronômetro ao vivo', ctx.presenterOpen, 0)}
                 ${navItem('set-view', 'admin', 'shield', 'Painel Admin & Moderação', 'Métricas de negócio, GMV e gestão de contas', ctx.view === 'admin', 0)}
-                ${navItem('set-view', 'infra', 'database', 'Engenharia, BD & Testes', 'Diagnóstico, 12 tabelas e suíte CT01–CT15', ctx.view === 'infra', 0)}
+                ${navItem('set-view', 'infra', 'database', 'Engenharia, BD & Testes', 'Diagnóstico, 12 tabelas e suíte CT01–CT16', ctx.view === 'infra', 0)}
               </div>
             </div>
 
@@ -285,16 +313,8 @@
 
       const cartPkgIds = new Set(ctx.cart.map((it) => it.package_id));
 
-      // Autocomplete flutuante de endereço
-      const addrDropdown = ctx.addressSuggestions.length
-        ? `<div class="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl divide-y divide-slate-100 overflow-hidden z-30">
-            ${ctx.addressSuggestions.map((s, idx) => `
-              <button type="button" data-action="pick-address" data-idx="${idx}" class="w-full text-left px-4 py-3 hover:bg-blue-50/70 text-xs sm:text-sm flex items-center justify-between gap-2 transition">
-                <span class="truncate font-medium text-slate-800 flex items-center gap-2">${I.svg('mapPin', 'w-4 h-4 text-blue-600')} ${U.escapeHtml(s.name)}</span>
-                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0">${U.escapeHtml(s.source)}</span>
-              </button>`).join('')}
-          </div>`
-        : '';
+      // Slot dedicado para atualização cirúrgica do autocomplete (sem perder foco/teclado mobile)
+      const addrDropdown = `<div id="addr-suggestions-slot">${this.renderAddressSuggestions(ctx)}</div>`;
 
       // HERO CONSUMER LIMPO + BARRA UNIFICADA DE BUSCA + BANNER SOCORRO
       const heroHtml = `
@@ -321,7 +341,7 @@
                   </div>
                   <div class="min-w-0">
                     <div class="font-display font-bold text-sm text-white">Teve pane na via?</div>
-                    <div class="text-xs text-slate-300 truncate">Mecânico móvel em 60s • Teto +25%</div>
+                    <div class="text-xs text-slate-300 truncate">Mecânico em 60s • Visita com teto +25%</div>
                   </div>
                 </div>
                 <span class="text-amber-400 group-hover:translate-x-0.5 transition">${I.svg('chevronRight', 'w-5 h-5')}</span>
@@ -719,7 +739,7 @@
                 <div class="font-display font-bold text-base text-slate-900">${U.formatBRL(active.estimated_price_cents)}</div>
               </div>
               <div>
-                <div class="text-[11px] text-emerald-700 font-semibold">Teto garantido (+25%)</div>
+                <div class="text-[11px] text-emerald-700 font-semibold">Teto visita/diagnóstico (+25%)</div>
                 <div class="font-display font-bold text-base text-emerald-700">${U.formatBRL(active.price_cap_cents)}</div>
               </div>
             </div>
@@ -767,7 +787,7 @@
               <textarea id="sos-desc-input" name="description" rows="3" minlength="5" maxlength="500" required placeholder="Descreva o problema e um ponto de referência..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-amber-500 text-sm outline-none">${U.escapeHtml(ctx.emergencyDraftDesc)}</textarea>
             </div>
 
-            <!-- Card de Garantia de Preço (+25%) -->
+            <!-- Card de Garantia de Preço em 2 Camadas (Visita +25% | Peças sob aprovação) -->
             <div class="rounded-2xl bg-slate-900 text-white p-4 space-y-2.5">
               <div class="flex items-center justify-between text-xs text-slate-300">
                 <span>${demandLabel}</span>
@@ -775,32 +795,38 @@
               </div>
               <div class="flex items-end justify-between gap-2">
                 <div>
-                  <div class="text-[11px] text-slate-400">Estimativa</div>
+                  <div class="text-[11px] text-slate-400">Estimativa da visita</div>
                   <div class="font-display text-2xl font-extrabold">${U.formatBRL(est.estimated_price_cents)}</div>
                 </div>
                 <div class="text-right">
-                  <div class="text-[11px] text-emerald-300 font-semibold">Teto garantido (+25%)</div>
+                  <div class="text-[11px] text-emerald-300 font-semibold">Teto visita &amp; diagnóstico (+25%)</div>
                   <div class="font-display text-lg font-bold text-emerald-400">${U.formatBRL(est.price_cap_cents)}</div>
                 </div>
               </div>
-              <div class="text-[11px] text-slate-300 pt-2 border-t border-slate-800 flex items-center gap-1.5">
-                <span class="text-emerald-400">${I.svg('shield', 'w-4 h-4')}</span>
-                <span>Você <strong>nunca paga acima</strong> de ${U.formatBRL(est.price_cap_cents)} sem aprovação prévia.</span>
+              <div class="text-[11px] text-slate-200 pt-2 border-t border-slate-800 space-y-1.5">
+                <div class="flex items-start gap-1.5">
+                  <span class="text-emerald-400 mt-0.5">${I.svg('shield', 'w-4 h-4')}</span>
+                  <span><strong>Camada 1 — Visita garantida:</strong> deslocamento, diagnóstico e reparo rápido (ex.: carga de bateria, estepe, fusível) nunca passam de <strong>${U.formatBRL(est.price_cap_cents)}</strong>.</span>
+                </div>
+                <div class="flex items-start gap-1.5 text-slate-300">
+                  <span class="text-amber-400 mt-0.5">${I.svg('check', 'w-4 h-4')}</span>
+                  <span><strong>Camada 2 — Peças ou reparo extra:</strong> orçamento separado, feito somente se você aprovar. Se recusar, paga apenas a visita inicial.</span>
+                </div>
               </div>
-              <details class="text-[11px] text-slate-400">
-                <summary class="cursor-pointer hover:text-white font-semibold">Ver composição do valor</summary>
+              <details class="text-[11px] text-slate-400 pt-0.5">
+                <summary class="cursor-pointer hover:text-white font-semibold">Ver composição da visita</summary>
                 <div class="mt-1.5 space-y-0.5 text-slate-300 pl-1">
-                  <div>• Diagnóstico no local: ${U.formatBRL(est.diagnostic_cents)}</div>
+                  <div>• Diagnóstico e atendimento inicial: ${U.formatBRL(est.diagnostic_cents)}</div>
                   <div>• Deslocamento (${est.distance_km_billed} km × ${U.formatBRL(est.per_km_cents)}): ${U.formatBRL(est.distance_km_billed * est.per_km_cents)}</div>
-                  <div>• Multiplicador dinâmico limitado (1,0x–1,3x): ${est.multiplier}x</div>
-                  <div>• Teto de proteção ao motorista: +25% sobre a estimativa</div>
+                  <div>• Ajuste de demanda (limitado a 1,3x): ${est.multiplier}x</div>
+                  <div>• Margem máxima de campo (+25%): absorve variação de rota ou pequenos insumos sem surpresa</div>
                 </div>
               </details>
             </div>
 
             <label class="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
               <input type="checkbox" name="aceitou_preco" required class="mt-0.5 rounded text-amber-600" />
-              <span>Aceito a estimativa de <strong>${U.formatBRL(est.estimated_price_cents)}</strong> e o teto garantido de <strong>${U.formatBRL(est.price_cap_cents)}</strong>.</span>
+              <span>Aceito a estimativa de <strong>${U.formatBRL(est.estimated_price_cents)}</strong> e o teto de <strong>${U.formatBRL(est.price_cap_cents)}</strong> (+25%) para visita, diagnóstico e reparo rápido (peças extras só com minha aprovação).</span>
             </label>
 
             <button type="submit" class="w-full touch-target px-4 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 transition">
@@ -948,7 +974,7 @@
                 Trocar conta / Novo cadastro
               </button>
               <button type="button" data-action="delete-my-account" class="touch-target w-full px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-bold">
-                Excluir minha conta (Cascade)
+                Excluir minha conta e todos os dados
               </button>
             </div>
           </div>
@@ -1105,24 +1131,14 @@
           </div>`;
       } else {
         const d = ctx.registerDraft;
-        const q = U.normalizeText(ctx.googleSearchQuery);
-        const suggestions = q
-          ? C.GOOGLE_PLACES_MOCK.filter((g) => U.normalizeText(g.name + ' ' + g.address).includes(q))
-          : C.GOOGLE_PLACES_MOCK;
-
         body = `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div class="lg:col-span-5 im-card p-5 space-y-3">
               <div class="text-xs font-bold uppercase tracking-wider text-blue-600">Passo 1 • Busca Assistida</div>
-              <p class="text-xs text-slate-500">Busque o estabelecimento via integração Google Places (simulada no MVP, sem scraping) ou reivindique uma oficina pública no mapa.</p>
+              <p class="text-xs text-slate-500">Busque o estabelecimento via integração Google Places (sem raspagem de dados) ou reivindique uma oficina pública no mapa.</p>
               <input id="google-place-query" value="${U.escapeHtml(ctx.googleSearchQuery)}" placeholder="Buscar nome da oficina..." class="w-full touch-target px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-sm" />
-              <div class="space-y-2">
-                ${suggestions.map((g) => `
-                  <button type="button" data-action="pick-google-place" data-id="${U.escapeHtml(g.place_id)}" class="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 transition">
-                    <div class="font-bold text-sm text-slate-900">${U.escapeHtml(g.name)}</div>
-                    <div class="text-xs text-slate-500 mt-0.5">${U.escapeHtml(g.address)}</div>
-                    <div class="text-[11px] text-blue-700 font-semibold mt-1">Google ★ ${g.rating} • ${U.escapeHtml(g.phone)}</div>
-                  </button>`).join('')}
+              <div id="google-places-slot" class="space-y-2">
+                ${this.renderGooglePlaceSuggestions(ctx)}
               </div>
             </div>
 
@@ -1139,7 +1155,7 @@
                 </select>
                 <input name="address" value="${U.escapeHtml(d.address)}" placeholder="Endereço completo" required class="sm:col-span-2 touch-target px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-sm" />
                 <input name="phone" value="${U.escapeHtml(d.phone)}" placeholder="Telefone / WhatsApp" class="touch-target px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-sm" />
-                <input name="google_place_id" value="${U.escapeHtml(d.google_place_id)}" placeholder="place_id (opcional)" class="touch-target px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-100/80 text-xs font-mono" />
+                <input name="google_place_id" value="${U.escapeHtml(d.google_place_id)}" placeholder="Código de verificação do local (opcional)" class="touch-target px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-100/80 text-xs font-mono" />
               </div>
               <div>
                 <div class="text-xs font-semibold text-slate-600 mb-1.5">Ajuste o ponto no mapa (${Number(d.lat).toFixed(4)}, ${Number(d.lng).toFixed(4)}):</div>
@@ -1180,7 +1196,7 @@
               <select data-change="select-mechanic" class="mt-1 touch-target px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 font-display text-sm font-bold text-slate-900">
                 ${mechs.map((m) => `<option value="${U.escapeHtml(m.id)}" ${m.id === current.id ? 'selected' : ''}>${U.escapeHtml(m.name)} (${m.is_online ? 'Online' : 'Offline'})</option>`).join('')}
               </select>
-              <div class="text-xs text-slate-500 mt-1">Sinal de presença a cada 30s • Último heartbeat: ${U.formatTimeSP(current.last_seen_at)}</div>
+              <div class="text-xs text-slate-500 mt-1">Presença verificada a cada 30s • Sinal atualizado às ${U.formatTimeSP(current.last_seen_at)}</div>
             </div>
             <button type="button" data-action="toggle-mech-online" data-id="${U.escapeHtml(current.id)}" class="touch-target px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 ${
               current.is_online ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
@@ -1202,7 +1218,7 @@
                 </div>
                 <div class="font-display font-bold text-slate-900 text-base">${U.escapeHtml(req.description)}</div>
                 <div class="text-xs text-slate-700">${U.escapeHtml(req.address_label)} • Distância: <strong>${U.formatKm(off.distance_m)}</strong> (~${off.eta_minutes} min)</div>
-                <div class="text-sm font-bold text-emerald-800">Estimativa: ${U.formatBRL(req.estimated_price_cents)} • Teto (+25%): ${U.formatBRL(req.price_cap_cents)}</div>
+                <div class="text-sm font-bold text-emerald-800">Visita estimada: ${U.formatBRL(req.estimated_price_cents)} • Teto (+25%): ${U.formatBRL(req.price_cap_cents)}</div>
                 <div class="grid grid-cols-2 gap-2.5 pt-1">
                   <button type="button" data-action="decline-offer" data-req="${U.escapeHtml(req.id)}" data-prov="${U.escapeHtml(current.id)}" class="touch-target px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-sm">Recusar</button>
                   <button type="button" data-action="accept-offer" data-req="${U.escapeHtml(req.id)}" data-prov="${U.escapeHtml(current.id)}" class="touch-target px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm">Aceitar chamado</button>
@@ -1217,7 +1233,7 @@
                 ${U.statusBadge(activeJob.status)}
               </div>
               <div class="font-bold text-slate-900">${U.escapeHtml(activeJob.description)}</div>
-              <div class="text-xs text-slate-600">${U.escapeHtml(activeJob.address_label)} • Teto máximo: <strong>${U.formatBRL(activeJob.price_cap_cents)}</strong></div>
+              <div class="text-xs text-slate-600">${U.escapeHtml(activeJob.address_label)} • Teto da visita (+25%): <strong>${U.formatBRL(activeJob.price_cap_cents)}</strong></div>
               <div class="flex flex-wrap gap-2 pt-2">
                 ${activeJob.status === 'aceito' ? `<button type="button" data-action="emg-status" data-id="${U.escapeHtml(activeJob.id)}" data-to="a_caminho" class="touch-target px-4 py-2.5 rounded-xl bg-sky-600 text-white font-bold text-sm">Iniciar deslocamento</button>` : ''}
                 ${activeJob.status === 'a_caminho' ? `<button type="button" data-action="emg-status" data-id="${U.escapeHtml(activeJob.id)}" data-to="no_local" class="touch-target px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm">Cheguei no local</button>` : ''}
@@ -1286,7 +1302,7 @@
           </div>
 
           <div class="pt-3 border-t border-slate-100 space-y-2">
-            <div class="text-xs font-bold text-amber-700">Socorro Mecânico por Proximidade (Teto +25%)</div>
+            <div class="text-xs font-bold text-amber-700">Socorro Mecânico (Visita com teto +25% • Peças sob aprovação)</div>
             ${openEmg ? `
               <div class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs space-y-1.5">
                 <div class="flex justify-between items-center gap-2">
@@ -1327,7 +1343,7 @@
           </div>
 
           <div class="pt-3 border-t border-slate-100 space-y-2">
-            <div class="text-xs font-semibold text-slate-500">Despacho de Socorro (Aceite Atômico)</div>
+            <div class="text-xs font-semibold text-slate-500">Despacho de Socorro (Primeiro a aceitar leva)</div>
             ${openEmg ? (() => {
               const firstOff = IM.DB.state.dispatch_offers.find((o) => o.request_id === openEmg.id && o.response === 'enviada');
               const mech = firstOff ? findProvider(firstOff.provider_id) : (openEmg.accepted_provider_id ? findProvider(openEmg.accepted_provider_id) : null);
@@ -1336,7 +1352,7 @@
                   <div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs space-y-2">
                     <div class="font-bold text-indigo-950">Oferta recebida por ${U.escapeHtml(mech.name)} (${U.formatKm(firstOff.distance_m)})</div>
                     <button type="button" data-action="accept-offer" data-req="${U.escapeHtml(openEmg.id)}" data-prov="${U.escapeHtml(mech.id)}" class="w-full touch-target px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold">
-                      Aceitar chamado (Atômico)
+                      Aceitar chamado (Exclusivo)
                     </button>
                   </div>`;
               }
@@ -1349,7 +1365,7 @@
                     ${openEmg.status === 'no_local' ? `<button type="button" data-action="demo-finish-sos" data-id="${U.escapeHtml(openEmg.id)}" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold">Concluir (${U.formatBRL(openEmg.estimated_price_cents)})</button>` : ''}
                   </div>
                 </div>`;
-            })() : '<div class="text-xs text-slate-400 italic p-2">Dispare o socorro no Lado A para ver a oferta atômica de 60s aqui.</div>'}
+            })() : '<div class="text-xs text-slate-400 italic p-2">Dispare o socorro no Lado A para ver a oferta exclusiva de 60s aqui.</div>'}
           </div>
         </div>`;
 
@@ -1528,11 +1544,11 @@
           <div class="im-card p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 class="font-display font-bold text-base text-slate-900">Suíte de Validação Automatizada (CT01–CT15)</h2>
+                <h2 class="font-display font-bold text-base text-slate-900">Suíte de Validação Automatizada (CT01–CT16)</h2>
                 <p class="text-xs text-slate-500">Executa em sandbox isolado: concorrência, máquinas de estado, teto +25%, RLS, VRP/rollback, endereços e fallback OSM.</p>
               </div>
               <button type="button" data-action="run-tests" class="touch-target px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm flex items-center gap-1.5">
-                ${I.svg('play', 'w-4 h-4')}<span>Executar Testes (CT01–CT15)</span>
+                ${I.svg('play', 'w-4 h-4')}<span>Executar Testes (CT01–CT16)</span>
               </button>
             </div>
             ${ctx.testResults.length ? `
@@ -1729,13 +1745,13 @@
 
         return `
           <div class="im-modal-backdrop" data-action="close-modal-backdrop">
-            <div class="im-modal-panel max-w-lg">
+            <div class="im-modal-panel max-w-lg" role="dialog" aria-modal="true" aria-labelledby="modal-title-catalog">
               <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
                 <div>
-                  <div class="font-display font-bold text-base text-slate-900">${U.escapeHtml(prov.name)}</div>
+                  <div id="modal-title-catalog" class="font-display font-bold text-base text-slate-900">${U.escapeHtml(prov.name)}</div>
                   <div class="text-xs text-slate-500">Catálogo completo para ${U.categoryLabel(cat)} • Monte seu combo</div>
                 </div>
-                <button type="button" data-action="close-modal" class="touch-target flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900">${I.svg('x', 'w-5 h-5')}</button>
+                <button type="button" data-action="close-modal" aria-label="Fechar janela" class="touch-target flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900">${I.svg('x', 'w-5 h-5')}</button>
               </div>
               <div class="im-modal-body p-4 space-y-2.5 bg-[#f8fafc]">
                 ${pkgs.map((k) => {
@@ -1754,7 +1770,7 @@
                 }).join('')}
               </div>
               <div class="p-4 border-t border-slate-200 bg-white flex justify-end gap-2">
-                <button type="button" data-action="close-modal" class="touch-target px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold">Continuar</button>
+                <button type="button" data-action="close-modal" aria-label="Fechar janela" class="touch-target px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold">Continuar</button>
                 <button type="button" data-action="close-modal-open-cart" class="touch-target px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Ir para o Carrinho →</button>
               </div>
             </div>
@@ -1765,10 +1781,10 @@
         const customers = IM.DB.state.profiles.filter((p) => p.role === 'cliente');
         return `
           <div class="im-modal-backdrop" data-action="close-modal-backdrop">
-            <div class="im-modal-panel max-w-md">
+            <div class="im-modal-panel max-w-md" role="dialog" aria-modal="true" aria-labelledby="modal-title-auth">
               <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
-                <div class="font-display font-bold text-base text-slate-900">Conta, Login &amp; Cadastro (LGPD)</div>
-                <button type="button" data-action="close-modal" class="touch-target flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100">${I.svg('x', 'w-5 h-5')}</button>
+                <div id="modal-title-auth" class="font-display font-bold text-base text-slate-900">Conta, Login &amp; Cadastro (LGPD)</div>
+                <button type="button" data-action="close-modal" aria-label="Fechar janela" class="touch-target flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100">${I.svg('x', 'w-5 h-5')}</button>
               </div>
               <div class="im-modal-body p-5 space-y-4">
                 <div>
@@ -1791,7 +1807,7 @@
                   </select>
                   <label class="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
                     <input type="checkbox" name="lgpd_accepted" required class="mt-0.5 rounded text-blue-600" />
-                    <span>Aceito os Termos de Uso e a Política de Privacidade (LGPD — grava <code class="text-[10px]">lgpd_consent_at</code>).</span>
+                    <span>Aceito os Termos de Uso e a Política de Privacidade (LGPD), registrando data e hora do meu aceite.</span>
                   </label>
                   <button type="submit" class="w-full touch-target px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm">Criar conta</button>
                 </form>
@@ -1803,10 +1819,10 @@
       if (ctx.modal.type === 'review') {
         return `
           <div class="im-modal-backdrop" data-action="close-modal-backdrop">
-            <div class="im-modal-panel max-w-md">
+            <div class="im-modal-panel max-w-md" role="dialog" aria-modal="true" aria-labelledby="modal-title-review">
               <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
-                <div class="font-display font-bold text-base text-slate-900">Avaliar serviço concluído</div>
-                <button type="button" data-action="close-modal" class="touch-target flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100">${I.svg('x', 'w-5 h-5')}</button>
+                <div id="modal-title-review" class="font-display font-bold text-base text-slate-900">Avaliar serviço concluído</div>
+                <button type="button" data-action="close-modal" aria-label="Fechar janela" class="touch-target flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100">${I.svg('x', 'w-5 h-5')}</button>
               </div>
               <form id="review-form" class="im-modal-body p-5 space-y-3">
                 <input type="hidden" name="ref_type" value="${U.escapeHtml(ctx.modal.refType)}" />
@@ -1831,10 +1847,10 @@
         const u = ctx.modal.userId ? findProfile(ctx.modal.userId) : null;
         return `
           <div class="im-modal-backdrop" data-action="close-modal-backdrop">
-            <div class="im-modal-panel max-w-md">
+            <div class="im-modal-panel max-w-md" role="dialog" aria-modal="true" aria-labelledby="modal-title-user">
               <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
-                <div class="font-display font-bold text-base text-slate-900">${u ? 'Editar Usuário' : 'Novo Usuário'}</div>
-                <button type="button" data-action="close-modal" class="touch-target flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100">${I.svg('x', 'w-5 h-5')}</button>
+                <div id="modal-title-user" class="font-display font-bold text-base text-slate-900">${u ? 'Editar Usuário' : 'Novo Usuário'}</div>
+                <button type="button" data-action="close-modal" aria-label="Fechar janela" class="touch-target flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100">${I.svg('x', 'w-5 h-5')}</button>
               </div>
               <form id="admin-user-form" class="im-modal-body p-5 space-y-3">
                 <input type="hidden" name="id" value="${U.escapeHtml(u ? u.id : '')}" />

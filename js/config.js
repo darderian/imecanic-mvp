@@ -4,7 +4,7 @@
   const IM = (global.IM = global.IM || {});
 
   IM.Config = {
-    APP_VERSION: '7.0',
+    APP_VERSION: '7.2',
     SCHEMA_VERSION: 6,
     DB_NAME: 'imecanic_v6_db',
     LS_KEY: 'imecanic_v6_fallback_state',
@@ -38,8 +38,8 @@
     HAVERSINE_FALLBACK_KMH: 30,
     OSRM_TIMEOUT_MS: 2500,
     PHOTON_TIMEOUT_MS: 3000,
-    OVERPASS_TIMEOUT_MS: 5500,
-    OSM_SEARCH_RADIUS_M: 3000,
+    OVERPASS_TIMEOUT_MS: 7000,
+    OSM_SEARCH_RADIUS_M: 6000,
     COMMISSION_RATE: 0.12,
 
     DEFAULT_DRIVER_POS: {
@@ -54,29 +54,29 @@
         idx: 0,
         timeRange: '0–15s',
         shortTitle: 'Busca & Ranking',
-        title: 'Busca com Preço Fechado + Fórmula & OSM',
-        cue: 'Mostre Revisão Básica na Tijuca com preço fechado por categoria, aponte as barras de score (35% preço, 30% distância, 25% nota, 10% slot) e clique em "Carregar oficinas reais (OpenStreetMap)" para provar expansão sem scraping.'
+        title: 'Busca com Preço Fechado + Transparência & OSM',
+        cue: 'Mostre Revisão Básica na Tijuca com preço fechado por categoria, ative "Transparência" para revelar os pesos do ranking e clique em "Explorar oficinas públicas (OSM)" para provar expansão sem scraping.'
       },
       {
         idx: 1,
         timeRange: '15–30s',
         shortTitle: 'Roteirizador VRP',
         title: 'Combo Multiparada Otimizado (VRP/VRPTW)',
-        cue: 'O combo carrega Penha → Tijuca → Méier fora de ordem. Mostre a economia de km gerada pelo algoritmo exato O(N!), clique em "Ver Rota no Mapa" para exibir os pinos 1→2→3 ou em "Agendar Toda a Rota" (com rollback atômico).'
+        cue: 'O combo carrega Penha → Tijuca → Méier fora de ordem. Mostre a economia de km, clique em "Ver rota no mapa" (pinos 1→2→3) ou em "Agendar toda a rota" (todos os horários confirmados juntos sem conflito).'
       },
       {
         idx: 2,
         timeRange: '30–50s',
         shortTitle: 'Tempo Real 50/50',
-        title: 'Painel 50/50 + Socorro 60s (Teto +25%)',
-        cue: 'No Lado A, clique em "Agendar" e confirme imediatamente no Lado B (Oficina). Depois dispare o Socorro: destaque o teto garantido (+25%) e faça o aceite atômico de 60s pelo mecânico mais próximo.'
+        title: 'Painel 50/50 + Socorro 60s (Teto +25% Visita)',
+        cue: 'No Lado A, agende e confirme imediatamente no Lado B (Oficina). Depois dispare o Socorro: destaque o teto de +25% para visita/diagnóstico (peças extras só com aprovação prévia) e o despacho exclusivo de 60s.'
       },
       {
         idx: 3,
         timeRange: '50–60s',
-        shortTitle: 'Testes CT01–CT15',
+        shortTitle: 'Testes CT01–CT16',
         title: 'Engenharia, LGPD & Regressão Automatizada',
-        cue: 'Feche mostrando os 15/15 testes aprovados em sandbox isolado (concorrência de slot, aceite atômico, teto +25%, RLS, fallback offline e rollback do VRP) + conformidade LGPD.'
+        cue: 'Feche mostrando os 16/16 testes aprovados em sandbox isolado (concorrência de vagas, despacho exclusivo, teto +25%, RBAC/RLS por dono, fallback OSM e rollback VRP) + conformidade LGPD.'
       }
     ],
 
